@@ -101,9 +101,13 @@ program is not expected to work on Android yet.
 `dist/NexTM-android-arm64.apk` is a 64-bit ARM build (Android 8.0 or newer),
 signed with a key made for this purpose. With USB debugging on and the phone
 connected: `adb install -r dist/NexTM-android-arm64.apk`. The program has not
-been run on a phone yet. Then, in the phone's settings, give NexTM "All files
-access" so it can read your `.iads` files, copy those to the phone, and use
-**Add a manual…**.
+been run on a phone yet. Copy your `.iads` files to the phone and use **Add a
+manual…**: NexTM's own file list opens at the Downloads folder, with buttons for
+Internal storage, Documents and any memory card, a switch to show every file,
+and large touch buttons. If Android has not yet allowed NexTM to see files, the
+list says so and has an **Allow access to files** button that opens the system
+page for it (Android 11 and newer: "All files access"; Android 10 and older: a
+permission box). It checks again when you come back.
 
 To rebuild it, install Rust's `aarch64-linux-android` target, the Android SDK
 (platform 34, build tools 34.0.0, NDK 26.3.11579264) and `cargo-apk`, set

@@ -23,7 +23,17 @@ pub enum Dialog {
     RemoveManual(PathBuf),
     RemoveNote(usize),
     ClearHistory,
-    PickFile { folder: PathBuf, want: Want },
+    /// Our own file list, where the system has none to offer.
+    PickFile {
+        folder: PathBuf,
+        want: Want,
+        /// List every file, not only the ones that could be chosen.
+        show_all: bool,
+        /// Whether the system lets us read the device's files.
+        access: bool,
+        /// When that was last asked, in seconds of the program's clock.
+        checked: f64,
+    },
     Settings,
     PrintOptions,
     About,
@@ -187,10 +197,75 @@ impl Dialog {
 #[cfg(not(windows))]
 fn home() -> PathBuf {
     if cfg!(target_os = "android") {
-        PathBuf::from("/storage/emulated/0/Download")
+        let first = ["/storage/emulated/0/Download", "/storage/emulated/0", "/sdcard"];
+        first
+            .iter()
+            .map(PathBuf::from)
+            .find(|p| p.is_dir())
+            .unwrap_or_else(|| PathBuf::from("/storage/emulated/0"))
     } else {
         std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| "/".into())
     }
+}
+
+/// A file list that starts in `folder`.
+#[cfg(not(windows))]
+fn picker(folder: PathBuf, want: Want) -> Dialog {
+    Dialog::PickFile { folder, want, show_all: false, access: storage_access(), checked: 0.0 }
+}
+
+/// Does the system let us read the device's files? (Always, except on Android.)
+fn storage_access() -> bool {
+    #[cfg(target_os = "android")]
+    {
+        crate::android::has_all_files_access()
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        true
+    }
+}
+
+/// Open the system page where the person allows reading the device's files.
+fn ask_storage_access() {
+    #[cfg(target_os = "android")]
+    crate::android::open_all_files_settings();
+}
+
+/// Places worth jumping to in the file list: the device's own storage, its
+/// download and document folders, and any memory card or USB drive.
+fn places() -> Vec<(String, PathBuf)> {
+    let mut out: Vec<(String, PathBuf)> = Vec::new();
+    let mut add = |name: String, path: PathBuf| {
+        if path.is_dir() && !out.iter().any(|(_, p)| *p == path) {
+            out.push((name, path));
+        }
+    };
+    if cfg!(target_os = "android") {
+        let root = PathBuf::from("/storage/emulated/0");
+        add("Internal storage".into(), root.clone());
+        add("Downloads".into(), root.join("Download"));
+        add("Documents".into(), root.join("Documents"));
+        if let Ok(list) = std::fs::read_dir("/storage") {
+            let mut cards: Vec<PathBuf> = list
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| {
+                    let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                    !matches!(name, "emulated" | "self") && p.is_dir()
+                })
+                .collect();
+            cards.sort();
+            for (i, card) in cards.into_iter().enumerate() {
+                add(format!("Memory card {}", i + 1), card);
+            }
+        }
+    } else if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+        add("Home".into(), home.clone());
+        add("Downloads".into(), home.join("Downloads"));
+        add("Documents".into(), home.join("Documents"));
+    }
+    out
 }
 
 /// Ask for a notes spreadsheet and bring its notes in.
@@ -207,7 +282,7 @@ pub fn pick_notes(app: &mut App) {
     }
     #[cfg(not(windows))]
     {
-        app.dialog = Some(Dialog::PickFile { folder: home(), want: Want::Notes });
+        app.dialog = Some(picker(home(), Want::Notes));
     }
 }
 
@@ -226,7 +301,7 @@ pub fn pick_workspace(app: &mut App, all_users: bool) {
     #[cfg(not(windows))]
     {
         let want = Want::Workspace { all_users };
-        app.dialog = Some(Dialog::PickFile { folder: home(), want });
+        app.dialog = Some(picker(home(), want));
     }
 }
 
@@ -272,7 +347,7 @@ pub fn pick_manual(app: &mut App, ctx: &egui::Context) {
     #[cfg(not(windows))]
     {
         let _ = ctx;
-        app.dialog = Some(Dialog::PickFile { folder: home(), want: Want::Manual });
+        app.dialog = Some(picker(home(), Want::Manual));
     }
 }
 
@@ -726,21 +801,57 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 }
             });
         }
-        Dialog::PickFile { folder, want } => {
+        Dialog::PickFile { folder, want, show_all, access, checked } => {
             let want = *want;
+            let touch = cfg!(target_os = "android");
+            let row = if touch { 46.0 } else { 24.0 };
             ui.set_width(width(640.0));
             ui.heading(match want {
                 Want::Manual => "Choose a manual",
                 Want::Notes => "Select IADS notes Excel file",
                 Want::Workspace { .. } => "Choose the NexTM workspace folder",
             });
-            ui.label(folder.display().to_string());
+            // Until Android allows it, folders read as empty: say so, and offer
+            // the system page where the person allows it. Looked at again
+            // every moment or two, so coming back from that page is enough.
+            let now = ui.input(|i| i.time);
+            if !*access && now - *checked > 1.0 {
+                *access = storage_access();
+                *checked = now;
+            }
+            if !*access {
+                ui.add_space(4.0);
+                ui.colored_label(
+                    egui::Color32::from_rgb(170, 60, 0),
+                    "Android is not yet letting NexTM see the files on this device.",
+                );
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add_sized([220.0, row], egui::Button::new("Allow access to files")).clicked() {
+                        ask_storage_access();
+                    }
+                    if ui.add_sized([120.0, row], egui::Button::new("Check again")).clicked() {
+                        *access = storage_access();
+                    }
+                });
+                ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+            }
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                for (name, path) in places() {
+                    if ui.add_sized([0.0, row], egui::Button::new(name)).clicked() {
+                        *folder = path;
+                    }
+                }
+            });
+            ui.label(egui::RichText::new(folder.display().to_string()).weak());
             let ending = match want {
-                Want::Manual => Some(".iads"),
-                Want::Notes => Some(".xlsx"),
-                Want::Workspace { .. } => None,
+                Want::Manual if !*show_all => Some(".iads"),
+                Want::Notes if !*show_all => Some(".xlsx"),
+                _ => None,
             };
-            let mut entries: Vec<(bool, PathBuf)> = std::fs::read_dir(&folder)
+            let listing = std::fs::read_dir(&folder);
+            let problem = listing.as_ref().err().map(|e| e.to_string());
+            let mut entries: Vec<(bool, PathBuf)> = listing
                 .map(|d| {
                     d.flatten()
                         .map(|e| (e.path().is_dir(), e.path()))
@@ -748,23 +859,46 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                             let name = p.file_name().and_then(|n| n.to_str()).unwrap_or(".");
                             !name.starts_with('.')
                                 && (*dir
-                                    || ending.is_some_and(|e| name.to_ascii_lowercase().ends_with(e)))
+                                    || match want {
+                                        Want::Workspace { .. } => false,
+                                        _ => ending
+                                            .is_none_or(|e| name.to_ascii_lowercase().ends_with(e)),
+                                    })
                         })
                         .collect()
                 })
                 .unwrap_or_default();
-            entries.sort_by_key(|(dir, p)| (!dir, p.clone()));
+            entries.sort_by_key(|(dir, p)| {
+                (!dir, p.file_name().map(|n| n.to_string_lossy().to_lowercase()))
+            });
+            if !matches!(want, Want::Workspace { .. }) {
+                ui.checkbox(show_all, "Show all files, not only manuals");
+            }
             let mut next = None;
-            egui::ScrollArea::vertical().max_height(screen.y * 0.55).show(ui, |ui| {
+            egui::ScrollArea::vertical().max_height(screen.y * 0.5).show(ui, |ui| {
+                let full = ui.available_width();
                 if let Some(up) = folder.parent() {
-                    if ui.button("⬆ Up one folder").clicked() {
+                    if ui.add_sized([full, row], egui::Button::new("⬆  Up one folder")).clicked() {
                         next = Some(up.to_path_buf());
                     }
+                }
+                if let Some(why) = &problem {
+                    ui.colored_label(
+                        egui::Color32::from_rgb(170, 60, 0),
+                        format!("This folder cannot be read ({why})."),
+                    );
+                } else if entries.is_empty() {
+                    ui.label(if *show_all || ending.is_none() {
+                        "There is nothing in this folder."
+                    } else {
+                        "No manuals in this folder. Tick the box above to see every file."
+                    });
                 }
                 for (dir, p) in &entries {
                     let name = p.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
                     let label = if *dir { format!("🗀  {name}") } else { name.to_string() };
-                    if ui.button(label).clicked() {
+                    let button = egui::Button::new(label).wrap_mode(egui::TextWrapMode::Truncate);
+                    if ui.add_sized([full, row], button).clicked() {
                         if *dir {
                             next = Some(p.clone());
                         } else if want == Want::Notes {
@@ -784,12 +918,12 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if let Want::Workspace { all_users } = want {
-                    if ui.button("Use this folder").clicked() {
+                    if ui.add_sized([160.0, row], egui::Button::new("Use this folder")).clicked() {
                         use_workspace(app, folder, all_users);
                         keep = false;
                     }
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.add_sized([100.0, row], egui::Button::new("Cancel")).clicked() {
                     keep = false;
                 }
             });

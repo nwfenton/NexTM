@@ -1428,3 +1428,41 @@ fn on_a_phone_the_menu_bar_sits_below_the_status_bar() {
     let lowered = rig.find("File").expect("the File menu").y;
     assert!((lowered - plain - 36.0).abs() < 1.0, "{plain} then {lowered}");
 }
+
+#[test]
+fn our_own_file_list_shows_manuals_then_everything_and_opens_folders() {
+    let mut rig = Rig::new("filelist");
+    let folder = rig.dir.join("shelf");
+    std::fs::create_dir_all(folder.join("sub")).unwrap();
+    std::fs::write(folder.join("book.iads"), b"x").unwrap();
+    std::fs::write(folder.join("notes.txt"), b"x").unwrap();
+    rig.app.dialog = Some(Dialog::PickFile {
+        folder: folder.clone(),
+        want: super::dialogs::Want::Manual,
+        show_all: false,
+        access: true,
+        checked: 0.0,
+    });
+    rig.settle();
+    assert!(rig.find("book.iads").is_some(), "{}", rig.names());
+    assert!(rig.find("notes.txt").is_none(), "only manuals at first");
+    assert!(rig.find("Up one folder").is_some());
+    rig.click("Show all files, not only manuals");
+    assert!(rig.find("notes.txt").is_some(), "{}", rig.names());
+    rig.click("sub");
+    assert!(rig.find("There is nothing in this folder.").is_some(), "{}", rig.names());
+}
+
+#[test]
+fn the_file_list_says_so_when_android_has_not_allowed_files() {
+    let mut rig = Rig::new("noaccess");
+    rig.app.dialog = Some(Dialog::PickFile {
+        folder: rig.dir.clone(),
+        want: super::dialogs::Want::Manual,
+        show_all: false,
+        access: false,
+        checked: 1.0e9,
+    });
+    rig.settle();
+    assert!(rig.find("Allow access to files").is_some(), "{}", rig.names());
+}

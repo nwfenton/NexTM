@@ -610,6 +610,61 @@ fn descendants<'a>(e: &'a Elem, name: &str, out: &mut Vec<&'a Elem>) {
     }
 }
 
+/// The name the chart gives a kind of maintenance work.
+fn mac_function(code: &str) -> String {
+    let name = match code {
+        "adjust" => "Adjust",
+        "align" => "Align",
+        "arm" => "Arming",
+        "assem" => "Assemble",
+        "calibration" => "Calibrate",
+        "clean" => "Clean",
+        "cover" => "Covering",
+        "configure" => "Configure",
+        "debug" => "Debug",
+        "disassem" => "Disassemble",
+        "extpwr" => "External Power",
+        "hoist" => "Hoisting",
+        "inspect" => "Inspect",
+        "installperdev" => "Install Peripheral Device",
+        "install" => "Install",
+        "jack" => "Jacking",
+        "load" => "Loading",
+        "lube" => "Lubricate/Lubrication",
+        "mark" => "Marking",
+        "moor" => "Mooring",
+        "ndi" => "Non Destructive Inspection",
+        "other.maintsk" => "Other",
+        "overhaul" => "Overhaul",
+        "pack" => "Packing",
+        "paint" => "Paint",
+        "park" => "Parking",
+        "pis" => "Place In Service",
+        "prepship" => "Preparation for Shipment",
+        "prepstore" => "Preparation for Storage",
+        "prepforuse" => "Preparation for Use",
+        "preserv" => "Preservation",
+        "rebuild" => "Rebuild",
+        "remove" => "Remove",
+        "repair" => "Repair",
+        "replace" => "Replace",
+        "ris" => "Radio Interference Suppression",
+        "service" => "Service",
+        "sling" => "Slinging",
+        "softwaremaint" => "Software Maintenance",
+        "test" => "Test",
+        "transport" => "Transport",
+        "tow" => "Towing",
+        "uninstallperdev" => "Uninstall Peripheral Device",
+        "unload" => "Unloading",
+        "unpack" => "Unpacking",
+        "upgrade" => "Upgrade/patch",
+        "none" => "",
+        other => other,
+    };
+    name.to_string()
+}
+
 fn cell(col: usize, span: usize, blocks: Vec<Block>) -> Cell {
     Cell { col, span, blocks, joined: false, center: false }
 }
@@ -1620,6 +1675,7 @@ impl<'a> Builder<'a> {
             }
             "table" => self.cals_table(e),
             "pmcstable" => self.pmcs_table(e),
+            "mac" | "tereqtab" | "remarktab" => self.mac_table(e),
             "verbatim" => {
                 let text = e.text();
                 self.out.push(Block::Boxed(vec![Block::Para {
@@ -2938,6 +2994,170 @@ impl<'a> Builder<'a> {
             table.rows.push(cells);
         }
         self.out.push(Block::Table(table));
+    }
+
+    /// The maintenance allocation chart and the two lists that go with it
+    /// (tools and test equipment, remarks), each set out as a ruled table.
+    fn mac_table(&mut self, e: &Elem) {
+        if let Some(t) = e.child("title") {
+            self.title(t, 2, true);
+        }
+        let para = |text: &str, bold: bool, center: bool| Block::Para {
+            runs: vec![Run { text: text.to_string(), bold, ..Default::default() }],
+            indent: 0,
+            label: String::new(),
+            center,
+        };
+        let plain = |col: usize, text: &str, center: bool| Cell {
+            col,
+            span: 1,
+            joined: false,
+            center,
+            blocks: if text.is_empty() { Vec::new() } else { vec![para(text, false, center)] },
+        };
+        let head = |col: usize, span: usize, text: &str| Cell {
+            col,
+            span,
+            joined: false,
+            center: true,
+            blocks: if text.is_empty() { Vec::new() } else { vec![para(text, true, true)] },
+        };
+        let code_of = |id: &str| -> String {
+            self.local.get(id).map(|c| c.text().trim().to_string()).unwrap_or_default()
+        };
+        let mut table = Table::default();
+        match e.name.as_str() {
+            "tereqtab" => {
+                table.cols = vec![1.0, 0.9, 2.4, 1.6, 1.4];
+                table.head = 1;
+                table.rows.push(
+                    ["TOOLS OR TEST EQUIPMENT REF CODE", "MAINTENANCE LEVEL", "NOMENCLATURE",
+                        "NATIONAL STOCK NUMBER", "TOOL NUMBER"]
+                        .iter()
+                        .enumerate()
+                        .map(|(i, t)| head(i, 1, t))
+                        .collect(),
+                );
+                for g in e.elements().filter(|g| g.name == "teref-group" && self.applies(g)) {
+                    let nsn = g.child("nsn").map(|n| {
+                        [n.child_text("fsc"), n.child_text("niin")]
+                            .iter()
+                            .map(|s| s.trim().to_string())
+                            .filter(|s| !s.is_empty())
+                            .collect::<Vec<_>>()
+                            .join("-")
+                    });
+                    let level = g
+                        .child("maintenance")
+                        .and_then(|m| m.attr("lvl"))
+                        .unwrap_or("")
+                        .to_uppercase();
+                    let code = g.child("terefcode");
+                    let mut first = plain(0, code.map(|c| c.text()).unwrap_or_default().trim(), true);
+                    if let Some(id) = code.and_then(|c| c.attr("id")) {
+                        first.blocks.insert(0, Block::Anchor(id.to_string()));
+                    }
+                    table.rows.push(vec![
+                        first,
+                        plain(1, &level, true),
+                        plain(2, g.child_text("name").trim(), false),
+                        plain(3, &nsn.unwrap_or_default(), false),
+                        plain(4, g.child_text("toolno").trim(), false),
+                    ]);
+                }
+            }
+            "remarktab" => {
+                table.cols = vec![1.0, 5.0];
+                table.head = 1;
+                table.rows.push(vec![head(0, 1, "REMARKS CODE"), head(1, 1, "REMARKS")]);
+                for g in e.elements().filter(|g| g.name == "remark-group" && self.applies(g)) {
+                    let mut first = plain(0, g.child_text("remarkcode").trim(), true);
+                    if let Some(id) = g.child("remarkcode").and_then(|c| c.attr("id")) {
+                        first.blocks.insert(0, Block::Anchor(id.to_string()));
+                    }
+                    table.rows.push(vec![first, plain(1, g.child_text("remarks").trim(), false)]);
+                }
+            }
+            _ => {
+                table.cols = vec![0.9, 2.0, 1.4, 0.6, 0.7, 0.7, 0.6, 1.2, 0.9];
+                table.head = 3;
+                table.rows.push(vec![
+                    head(0, 3, ""),
+                    head(3, 4, "MAINTENANCE LEVEL"),
+                    head(7, 2, ""),
+                ]);
+                table.rows.push(vec![
+                    head(0, 3, ""),
+                    head(3, 2, "FIELD"),
+                    head(5, 2, "SUSTAINMENT"),
+                    head(7, 2, ""),
+                ]);
+                table.rows.push(
+                    ["GROUP NUMBER", "COMPONENT / ASSEMBLY", "MAINTENANCE FUNCTION", "CREW (C)",
+                        "MAINTAINER (F)", "BELOW DEPOT (H)", "DEPOT (D)",
+                        "TOOLS AND EQUIPMENT REF CODE", "REMARKS CODE"]
+                        .iter()
+                        .enumerate()
+                        .map(|(i, t)| head(i, 1, t))
+                        .collect(),
+                );
+                for group in e.elements().filter(|g| g.name.starts_with("mac-group") && self.applies(g)) {
+                    // Assemblies come straight under the group, or in sub-groups.
+                    let mut sets: Vec<&Elem> = Vec::new();
+                    if group.child("compassem").is_some() {
+                        sets.push(group);
+                    }
+                    sets.extend(group.elements().filter(|c| c.name.starts_with("compassemgroup")));
+                    let mut group_no = Some(group.child_text("groupno").trim().to_string());
+                    for set in sets {
+                        let mut assembly = set
+                            .child("compassem")
+                            .map(|c| c.child("name").map(|n| n.text()).unwrap_or_else(|| c.text()))
+                            .map(|t| t.trim().to_string());
+                        for q in set.elements().filter(|q| q.name.starts_with("qualify") && self.applies(q)) {
+                            let function = q
+                                .child("maintfunc")
+                                .and_then(|m| m.attr("func"))
+                                .map(mac_function)
+                                .unwrap_or_default();
+                            let level = |letter: &str| {
+                                q.child("maintclass-2lvl")
+                                    .or_else(|| q.child("maintclass"))
+                                    .map(|m| m.child_text(letter).trim().to_string())
+                                    .unwrap_or_default()
+                            };
+                            let refs = |list: &str, one: &str| -> String {
+                                q.child(list)
+                                    .map(|l| {
+                                        l.elements()
+                                            .filter(|r| r.name == one)
+                                            .filter_map(|r| r.attr("refs"))
+                                            .map(code_of)
+                                            .filter(|c| !c.is_empty())
+                                            .collect::<Vec<_>>()
+                                            .join(", ")
+                                    })
+                                    .unwrap_or_default()
+                            };
+                            table.rows.push(vec![
+                                plain(0, &group_no.take().unwrap_or_default(), false),
+                                plain(1, &assembly.take().unwrap_or_default(), false),
+                                plain(2, &function, false),
+                                plain(3, &level("c"), true),
+                                plain(4, &level("f"), true),
+                                plain(5, &level("h"), true),
+                                plain(6, &level("d"), true),
+                                plain(7, &refs("terefs", "teref"), false),
+                                plain(8, &refs("remarkrefs", "remarkref"), true),
+                            ]);
+                        }
+                    }
+                }
+            }
+        }
+        if table.rows.len() > table.head {
+            self.out.push(Block::Table(table));
+        }
     }
 
     fn initial_setup(&mut self, e: &Elem) {

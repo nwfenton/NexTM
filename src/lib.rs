@@ -12,6 +12,8 @@ pub mod practice;
 pub mod printout;
 pub mod search;
 pub mod sheets;
+#[cfg(target_os = "android")]
+pub mod android;
 pub mod store;
 pub mod titles;
 pub mod ui;
@@ -22,6 +24,7 @@ pub mod xml;
 #[cfg(target_os = "android")]
 #[no_mangle]
 fn android_main(app: winit::platform::android::activity::AndroidApp) {
+    android::init(app.vm_as_ptr(), app.activity_as_ptr());
     // The status bar covers the top of the window. Keep the menu bar below
     // it: the space the system reports, and never less than a usual bar.
     let density = app.config().density().map_or(2.75, |d| d as f32 / 160.0).max(1.0);
