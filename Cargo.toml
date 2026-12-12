@@ -1,0 +1,74 @@
+[package]
+name = "nextm"
+version = "1.0.0"
+edition = "2021"
+description = "Fast reader for Army technical manuals in .iads packages"
+
+[lib]
+name = "nextm_core"
+# cdylib is what the Android package loads.
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "NexTM"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow"] }
+flate2 = "1"
+png = "0.18"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "tiff", "ico"] }
+resvg = { version = "0.51", default-features = false, features = ["text", "system-fonts", "raster-images"] }
+hayro = "0.10"
+fax = "0.3"
+re_mp4 = "0.6"
+rust_h264 = "0.6"
+ab_glyph = "0.2"
+memchr = "2"
+epaint_default_fonts = "0.38"
+open = "5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+pdf-writer = "0.15.0"
+subsetter = { version = "0.2", default-features = false }
+ttf-parser = "0.25"
+
+[target.'cfg(windows)'.dependencies]
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "clipboard", "links", "accesskit"] }
+rfd = "0.18"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "clipboard", "links", "accesskit", "x11", "wayland"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+winit = { version = "0.30", default-features = false, features = ["android-native-activity"] }
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "android-native-activity"] }
+
+[profile.dev]
+opt-level = 2
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+
+# Used by `cargo apk` to make the Android package (not yet tried).
+[package.metadata.android]
+package = "org.nextm.app"
+apk_name = "NexTM"
+resources = "packaging/android/res"
+build_targets = ["aarch64-linux-android"]
+
+[package.metadata.android.sdk]
+min_sdk_version = 26
+target_sdk_version = 34
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.MANAGE_EXTERNAL_STORAGE"
+
+[package.metadata.android.application]
+label = "NexTM"
+icon = "@mipmap/ic_launcher"

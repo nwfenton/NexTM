@@ -1,0 +1,16 @@
+# Build output (large, made again by cargo)
+/target/
+/dist/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Pictures and data made while checking the program. Manuals are
+# export-controlled: never keep a manual, an extract of one, or a picture of
+# one in this repository.
+/screenshots/
+/checks/
+*.iads
+*.tmp
+state.json

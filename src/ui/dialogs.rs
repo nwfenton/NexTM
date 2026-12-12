@@ -1,0 +1,847 @@
+//! Pop-up windows: configuration, notes, settings, help and, where
+//! the system has no file picker, a simple one of our own.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{channel, Receiver};
+use std::sync::Arc;
+
+use eframe::egui::{self, vec2, Color32};
+
+use crate::dataset::ConfigGroup;
+use crate::manual::Manual;
+use crate::{media, package};
+use crate::store::{Note, PrintOptions, APP_SIZES, PAPER_SIZES, SIZE_NAMES, TEXT_SIZES};
+
+use super::keys::{self, Pane};
+use super::App;
+
+pub enum Dialog {
+    Help,
+    Configuration { manual: PathBuf, selected: HashSet<String> },
+    Note { index: Option<usize>, note: Box<Note> },
+    RemoveManual(PathBuf),
+    RemoveNote(usize),
+    ClearHistory,
+    PickFile { folder: PathBuf, want: Want },
+    Settings,
+    PrintOptions,
+    About,
+    ReleaseNotes,
+    /// Something to tell the person, until they press OK.
+    Notice { title: String, text: String },
+    /// What is known about one file of a manual. The checks that need the file
+    /// opened arrive later, in `checking`.
+    Properties {
+        rows: Vec<(String, String)>,
+        checking: Option<Receiver<Vec<(String, String)>>>,
+        path: String,
+    },
+}
+
+/// A size in bytes, in words a person reads.
+fn human(n: u64) -> String {
+    let n_f = n as f64;
+    if n < 1024 {
+        format!("{n} bytes")
+    } else if n < 1024 * 1024 {
+        format!("{:.1} KB ({n} bytes)", n_f / 1024.0)
+    } else {
+        format!("{:.2} MB ({n} bytes)", n_f / 1024.0 / 1024.0)
+    }
+}
+
+/// What kind of file this is, from its name.
+fn kind_of(path: &str) -> String {
+    let ext = package::extension(path);
+    let words = match ext.as_str() {
+        "cgm" => "CGM vector drawing",
+        "svg" => "SVG drawing",
+        "png" => "PNG picture",
+        "jpg" | "jpeg" => "JPEG picture",
+        "gif" => "GIF picture",
+        "bmp" => "BMP picture",
+        "tif" | "tiff" => "TIFF picture",
+        "g4" | "cal" | "cals" | "mil" => "CALS raster picture",
+        "pcx" => "PCX picture",
+        "ico" => "Icon picture",
+        "pdf" => "PDF document",
+        "xml" => "XML page",
+        "mp4" | "m4v" | "mov" => "Video",
+        "" => "File without a type",
+        _ => return format!("{} file", ext.to_uppercase()),
+    };
+    format!("{words} (.{ext})")
+}
+
+/// Open the file and say what came of it. Slow for a large drawing, so it
+/// runs away from the window.
+fn diagnose(manual: &Manual, entry: usize) -> Vec<(String, String)> {
+    let mut rows = Vec::new();
+    let Some(e) = manual.pkg.entries.get(entry) else {
+        rows.push(("Check".to_string(), "This file is not in the manual.".to_string()));
+        return rows;
+    };
+    let mut say = |what: &str, text: String| rows.push((what.to_string(), text));
+    if e.uncompressed == 0 {
+        say("Check", "The file is empty in the manual itself, so there is nothing to show.".into());
+        return rows;
+    }
+    let bytes = match manual.pkg.read(entry) {
+        Ok(b) => {
+            say("Reading it", format!("Read in full: {}.", human(b.len() as u64)));
+            Some(b)
+        }
+        Err(err) => {
+            let part = manual.pkg.read_partial(entry).map(|b| b.len()).unwrap_or(0);
+            say(
+                "Reading it",
+                format!(
+                    "Failed ({err}). {} of the {} the manual lists could be recovered.",
+                    human(part as u64),
+                    human(e.uncompressed)
+                ),
+            );
+            None
+        }
+    };
+    if media::is_picture(&e.path) {
+        match media::load_entry(&manual.pkg, entry) {
+            Ok(p) => {
+                let (w, h) = p.size();
+                let how = if p.is_vector() { "Vector (stays sharp when enlarged)" } else { "Raster" };
+                say("Picture", format!("{how}, {w:.0} × {h:.0}"));
+                say("Showing it", "Drawn without trouble.".into());
+                let places = media::load_spots(&manual.pkg, entry).len();
+                if places > 0 {
+                    say("Clickable places", places.to_string());
+                }
+            }
+            Err(why) => say("Showing it", why),
+        }
+    } else if package::extension(&e.path) == "pdf" {
+        match bytes.map(media::Pdf::open) {
+            Some(Ok(pdf)) => say("Document", format!("{} page(s)", pdf.pages.len())),
+            Some(Err(why)) => say("Document", why),
+            None => {}
+        }
+    } else if package::extension(&e.path) == "xml" {
+        if let Some(b) = bytes {
+            let text = crate::xml::decode(&b);
+            let page = manual.doc_by_path(&package::normalize(&e.path)).is_some();
+            say("Text", format!("{} characters", text.chars().count()));
+            say("Page of the manual", if page { "Yes" } else { "No: other data" }.into());
+        }
+    }
+    rows
+}
+
+/// What our own file list is choosing.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Want {
+    Manual,
+    /// A notes spreadsheet.
+    Notes,
+    /// A folder to keep NexTM's own files in, for one user or everyone.
+    Workspace { all_users: bool },
+}
+
+impl Dialog {
+    pub fn configuration(app: &App, manual: PathBuf) -> Dialog {
+        let selected = app.active_config(&manual).unwrap_or_default();
+        Dialog::Configuration { manual, selected }
+    }
+
+    /// The window for one file: what it is called, where it is, how big, and
+    /// (a moment later) whether it opens.
+    pub fn properties(manual_path: &Path, manual: Arc<Manual>, entry: usize) -> Dialog {
+        let mut rows = Vec::new();
+        let mut path = String::new();
+        if let Some(e) = manual.pkg.entries.get(entry) {
+            path = format!("package:///{}", e.path.replace('\\', "/"));
+            rows.push(("Name".to_string(), package::file_name(&e.path).to_string()));
+            rows.push(("Type".to_string(), kind_of(&e.path)));
+            rows.push(("Size".to_string(), human(e.uncompressed)));
+            rows.push(("Stored in the manual as".to_string(), human(e.compressed)));
+            rows.push(("Path in the manual".to_string(), path.clone()));
+            rows.push(("The manual file".to_string(), manual_path.display().to_string()));
+        }
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(diagnose(&manual, entry));
+        });
+        Dialog::Properties { rows, checking: Some(rx), path }
+    }
+
+    pub fn new_note(app: &App) -> Option<Dialog> {
+        Some(Dialog::Note { index: None, note: Box::new(app.blank_note()?) })
+    }
+
+    pub fn edit_note(app: &App, index: usize) -> Option<Dialog> {
+        let note = Box::new(app.store.notes.get(index)?.clone());
+        Some(Dialog::Note { index: Some(index), note })
+    }
+}
+
+/// Where our own file list starts.
+#[cfg(not(windows))]
+fn home() -> PathBuf {
+    if cfg!(target_os = "android") {
+        PathBuf::from("/storage/emulated/0/Download")
+    } else {
+        std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| "/".into())
+    }
+}
+
+/// Ask for a notes spreadsheet and bring its notes in.
+pub fn pick_notes(app: &mut App) {
+    #[cfg(windows)]
+    {
+        let file = rfd::FileDialog::new()
+            .set_title("Select IADS notes Excel file")
+            .add_filter("Excel files", &["xlsx"])
+            .pick_file();
+        if let Some(f) = file {
+            app.import_notes(&f);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        app.dialog = Some(Dialog::PickFile { folder: home(), want: Want::Notes });
+    }
+}
+
+/// Ask where NexTM should keep notes, history and search indexes.
+pub fn pick_workspace(app: &mut App, all_users: bool) {
+    #[cfg(windows)]
+    {
+        let folder = rfd::FileDialog::new()
+            .set_title("Choose the NexTM workspace folder")
+            .set_directory(&app.data_dir)
+            .pick_folder();
+        if let Some(f) = folder {
+            use_workspace(app, &f, all_users);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let want = Want::Workspace { all_users };
+        app.dialog = Some(Dialog::PickFile { folder: home(), want });
+    }
+}
+
+fn use_workspace(app: &mut App, folder: &Path, all_users: bool) {
+    let pointer = crate::store::pointer_file(all_users);
+    let written = pointer
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(&pointer, folder.to_string_lossy().as_bytes()));
+    match written {
+        Ok(()) => {
+            app.data_dir = folder.to_path_buf();
+            if folder.join("state.json").exists() {
+                app.store = crate::store::Store::load(folder);
+                app.store.name_old_notes();
+            }
+            app.dirty = true;
+            app.message(format!("NexTM now keeps its files in {}", folder.display()));
+        }
+        Err(e) => app.message(format!("Could not set the workspace: {e}")),
+    }
+}
+
+/// Ask for a manual file.
+pub fn pick_manual(app: &mut App, ctx: &egui::Context) {
+    #[cfg(windows)]
+    {
+        let files = rfd::FileDialog::new()
+            .set_title("Add technical manuals")
+            .add_filter("IADS manuals", &["iads"])
+            .add_filter("All files", &["*"])
+            .pick_files()
+            .unwrap_or_default();
+        let mut first = None;
+        for f in &files {
+            let added = app.add_manual(f);
+            first = first.or(added);
+        }
+        if let (Some(p), 1) = (first, files.len()) {
+            app.open_manual(ctx, &p);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = ctx;
+        app.dialog = Some(Dialog::PickFile { folder: home(), want: Want::Manual });
+    }
+}
+
+fn config_groups(ui: &mut egui::Ui, groups: &[ConfigGroup], selected: &mut HashSet<String>, id: usize) {
+    for (gi, g) in groups.iter().enumerate() {
+        ui.add_space(4.0);
+        ui.label(egui::RichText::new(&g.name).strong());
+        for (ci, c) in g.items.iter().enumerate() {
+            let branch = branch_token(g, c);
+            let mut tokens: Vec<&str> = c.applic.split_whitespace().collect();
+            tokens.extend(branch.as_deref());
+            let on = !tokens.is_empty() && tokens.iter().all(|t| selected.contains(*t));
+            let clicked = ui
+                .push_id((id, gi, ci), |ui| {
+                    if g.single {
+                        ui.radio(on, &c.label).clicked()
+                    } else {
+                        let mut v = on;
+                        ui.checkbox(&mut v, &c.label).clicked()
+                    }
+                })
+                .inner;
+            if clicked {
+                if g.single {
+                    for other in &g.items {
+                        remove(g, other, selected);
+                    }
+                }
+                if on && !g.single {
+                    remove(g, c, selected);
+                } else {
+                    selected.extend(tokens.iter().map(|t| t.to_string()));
+                }
+            }
+            if !c.groups.is_empty() && tokens.iter().any(|t| selected.contains(*t)) {
+                ui.indent((id, gi, ci, "sub"), |ui| {
+                    config_groups(ui, &c.groups, selected, id * 31 + ci + 1)
+                });
+            }
+        }
+    }
+}
+
+/// A group left unanswered means "any of these", so its text stays visible.
+fn complete(groups: &[ConfigGroup], selected: &mut HashSet<String>) {
+    let tokens_of = |g: &ConfigGroup, c: &crate::dataset::Config| -> Vec<String> {
+        let mut t: Vec<String> = c.applic.split_whitespace().map(str::to_string).collect();
+        t.extend(branch_token(g, c));
+        t
+    };
+    let chosen = |g: &ConfigGroup, c: &crate::dataset::Config, set: &HashSet<String>| {
+        let t = tokens_of(g, c);
+        !t.is_empty() && t.iter().all(|t| set.contains(t))
+    };
+    for g in groups {
+        if !g.items.iter().any(|c| chosen(g, c, selected)) {
+            for c in &g.items {
+                selected.extend(tokens_of(g, c));
+            }
+        }
+        for c in &g.items {
+            if chosen(g, c, selected) {
+                complete(&c.groups, selected);
+            }
+        }
+    }
+}
+
+/// A choice that only opens further choices (such as the vehicle platform,
+/// which holds the models under it) has no applicability of its own, so it is
+/// remembered under a name of its own. No page ever carries such a name.
+fn branch_token(g: &ConfigGroup, c: &crate::dataset::Config) -> Option<String> {
+    (c.applic.trim().is_empty() && !c.groups.is_empty())
+        .then(|| format!("@{}/{}", g.name, c.label))
+}
+
+fn remove(g: &ConfigGroup, c: &crate::dataset::Config, selected: &mut HashSet<String>) {
+    for t in c.applic.split_whitespace() {
+        selected.remove(t);
+    }
+    if let Some(t) = branch_token(g, c) {
+        selected.remove(&t);
+    }
+    for sub_group in &c.groups {
+        for sub in &sub_group.items {
+            remove(sub_group, sub, selected);
+        }
+    }
+}
+
+pub fn show(app: &mut App, ctx: &egui::Context) {
+    let Some(mut dialog) = app.dialog.take() else { return };
+    let mut keep = true;
+    let screen = ctx.content_rect().size();
+    let width = |w: f32| w.min(screen.x - 60.0);
+    let modal = egui::Modal::new(egui::Id::unique("dialog")).show(ctx, |ui| match &mut dialog {
+        Dialog::Help => {
+            ui.set_width(width(560.0));
+            ui.heading("How to use this reader");
+            ui.add_space(8.0);
+            let rows = [
+                ("Open a manual", "File → Open, or drop a .iads file onto the window."),
+                ("Search", "Type in the box at the top right. Results appear as you type."),
+                ("Narrow a search", "Pick a work package type, a section, or open More filters."),
+                ("Search one section", "Right-click it in the table of contents."),
+                ("Quotes", "\"fire control panel\" finds those words together."),
+                ("Short words", "Words under 4 letters match whole words only."),
+                ("Drawings", "Use + and −, scroll to zoom, drag a box to zoom in, double-click to fit."),
+                ("Divider", "The buttons between drawing and text hide a side, stack them or swap them."),
+                ("Notes", "The share button above the notes imports and exports Excel files."),
+                ("Open in a new tab", "Ctrl-click or middle-click a link."),
+                ("Pictures and links", "A click shows a figure in the pane beside the text. Right-click a link or picture to open it in its own window or a new tab, or to see its properties."),
+                ("Other files", "The folder button in the table of contents lists PDFs, videos and graphics."),
+            ];
+            let keyboard = [
+                ("Move around", "Tab and Shift+Tab go from one thing to the next, Enter opens it, Esc steps back. F6 goes to the next part of the window."),
+                ("Scroll", "Arrow keys, Page Up and Page Down, Space and Shift+Space, Home and End."),
+                ("Contents", "Up and Down choose, Right opens, Left closes, Enter shows the page, Ctrl+Enter opens it in a new tab, Shift+F10 searches the section."),
+                ("Drawings", "+ and − zoom, 0 fits, R turns, arrows move, Page Up and Page Down change sheet."),
+                ("Pages", "Alt+← back, Alt+→ forward, Alt+↑ previous page, Alt+↓ next page."),
+                ("Panels", "Ctrl+Shift+T contents, H history, N notes, F search. F10 or Alt+F, E, V, H for the menus."),
+                ("Tabs", "Ctrl+T new, Ctrl+W close, Ctrl+Tab and Ctrl+Shift+Tab to switch."),
+                ("Find", "Ctrl+F on this page, F3 next match, Shift+F3 previous."),
+                ("Size", "Ctrl + and Ctrl − change the text size, Ctrl+0 resets it. F11 full screen."),
+            ];
+            egui::ScrollArea::vertical().max_height(screen.y * 0.6).show(ui, |ui| {
+                let line = |ui: &mut egui::Ui, what: &str, how: &str| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(egui::RichText::new(format!("{what}:")).strong());
+                        ui.label(how);
+                    });
+                };
+                for (what, how) in rows {
+                    line(ui, what, how);
+                }
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new("Keyboard").strong().size(17.0));
+                for (what, how) in keyboard {
+                    line(ui, what, how);
+                }
+                keys::scroll(ui, Pane::Dialog);
+            });
+            ui.add_space(10.0);
+            if ui.button("Close").clicked() {
+                keep = false;
+            }
+        }
+        Dialog::Configuration { manual, selected } => {
+            ui.set_width(width(480.0));
+            ui.heading("Active configuration");
+            ui.label("Choose your equipment. Text that does not apply to it is hidden.");
+            let groups = app
+                .manuals
+                .get(manual)
+                .map(|m| m.dataset.configs.clone())
+                .unwrap_or_default();
+            egui::ScrollArea::vertical().max_height(screen.y * 0.55).show(ui, |ui| {
+                config_groups(ui, &groups, selected, 1);
+                keys::scroll(ui, Pane::Dialog);
+            });
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                let all = ui.button("Show All").clicked();
+                if all {
+                    selected.clear();
+                }
+                if ui.button("Apply").clicked() || all {
+                    if !selected.is_empty() {
+                        complete(&groups, selected);
+                    }
+                    let mut list: Vec<String> = selected.iter().cloned().collect();
+                    list.sort();
+                    app.store
+                        .configurations
+                        .insert(manual.to_string_lossy().to_string(), list);
+                    app.dirty = true;
+                    app.refresh_pages(manual);
+                    keep = false;
+                }
+                if ui.button("Cancel").clicked() {
+                    keep = false;
+                }
+            });
+        }
+        Dialog::Note { index, note } => {
+            ui.set_width(width(460.0));
+            ui.heading(if index.is_some() { "Edit note" } else { "Add a note" });
+            ui.label(&note.title);
+            ui.add_space(6.0);
+            // Categories are the reader's own words; used ones are offered again.
+            let mut used: Vec<&str> = app
+                .store
+                .notes
+                .iter()
+                .map(|n| n.category.as_str())
+                .filter(|c| !c.is_empty())
+                .collect();
+            used.sort_unstable();
+            used.dedup();
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Category:");
+                ui.add(
+                    egui::TextEdit::singleline(&mut note.category)
+                        .hint_text("optional")
+                        .desired_width(180.0),
+                );
+                for c in used {
+                    if ui.selectable_label(note.category == c, c).clicked() {
+                        note.category = c.to_string();
+                    }
+                }
+            });
+            ui.add(
+                egui::TextEdit::multiline(&mut note.text)
+                    .desired_rows(5)
+                    .desired_width(f32::INFINITY),
+            );
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if ui.add_enabled(!note.text.trim().is_empty(), egui::Button::new("Save")).clicked() {
+                    let mut note = (**note).clone();
+                    note.category = note.category.trim().to_string();
+                    note.text = note.text.trim().to_string();
+                    match index {
+                        Some(i) if *i < app.store.notes.len() => app.store.notes[*i] = note,
+                        _ => {
+                            app.store.notes.push(note);
+                            app.notes.selected = Some(app.store.notes.len() - 1);
+                            app.store.notes_tray_closed = false;
+                        }
+                    }
+                    app.dirty = true;
+                    keep = false;
+                }
+                if ui.button("Cancel").clicked() {
+                    keep = false;
+                }
+            });
+        }
+        Dialog::Settings => {
+            ui.set_width(width(460.0));
+            ui.heading("User Settings");
+            ui.add_space(8.0);
+            egui::Grid::new("settings").num_columns(2).spacing(vec2(14.0, 8.0)).show(ui, |ui| {
+                ui.label("Name on your notes");
+                app.dirty |= ui.text_edit_singleline(&mut app.store.author).changed();
+                ui.end_row();
+                ui.label("Keep history for");
+                let before = app.store.history_days;
+                egui::ComboBox::from_id_salt("settings_days")
+                    .selected_text(format!("{before} days"))
+                    .show_ui(ui, |ui| {
+                        for days in [7, crate::store::HISTORY_DAYS, 90, 365] {
+                            ui.selectable_value(&mut app.store.history_days, days, format!("{days} days"));
+                        }
+                    });
+                if app.store.history_days != before {
+                    app.store.trim_history();
+                    app.dirty = true;
+                }
+                ui.end_row();
+                for (label, value, sizes) in [
+                    ("Document Font Size", &mut app.store.text_scale, TEXT_SIZES),
+                    ("Application Font Size", &mut app.store.app_scale, APP_SIZES),
+                ] {
+                    ui.label(label);
+                    let at = sizes.iter().position(|s| s == value).unwrap_or(2);
+                    egui::ComboBox::from_id_salt(label)
+                        .selected_text(SIZE_NAMES[at])
+                        .show_ui(ui, |ui| {
+                            for (name, size) in SIZE_NAMES.into_iter().zip(sizes) {
+                                app.dirty |= ui.selectable_value(value, size, name).changed();
+                            }
+                        });
+                    ui.end_row();
+                }
+                ui.label("Display in-line figures");
+                app.dirty |= ui.checkbox(&mut app.store.figures_inline, "").changed();
+                ui.end_row();
+            });
+            ui.add_space(10.0);
+            if ui.button("Close").clicked() {
+                keep = false;
+            }
+        }
+        Dialog::PrintOptions => {
+            ui.set_width(width(360.0));
+            ui.heading("Print Options");
+            ui.add_space(8.0);
+            let PrintOptions { paper, landscape } = &mut app.store.print;
+            ui.label("Paper size");
+            for (i, size) in PAPER_SIZES.into_iter().enumerate() {
+                let on = paper == size || (paper.is_empty() && i == 0);
+                let label = if i == 0 { format!("{size} (Default)") } else { size.to_string() };
+                if ui.radio(on, label).clicked() {
+                    *paper = size.to_string();
+                    app.dirty = true;
+                }
+            }
+            ui.add_space(6.0);
+            ui.label("Orientation");
+            ui.horizontal(|ui| {
+                app.dirty |= ui.radio_value(landscape, false, "Portrait").changed();
+                app.dirty |= ui.radio_value(landscape, true, "Landscape").changed();
+            });
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if ui.add_enabled(app.can_print(), egui::Button::new("Print")).clicked() {
+                    app.print_page();
+                    keep = false;
+                }
+                if ui.button("Close").clicked() {
+                    keep = false;
+                }
+            });
+        }
+        Dialog::About => {
+            ui.set_width(width(420.0));
+            ui.heading(format!("NexTM {}", env!("CARGO_PKG_VERSION")));
+            ui.add_space(6.0);
+            ui.label("A reader for technical manuals in .iads packages.");
+            ui.label("Your manuals are only read. Nothing is sent anywhere.");
+            ui.add_space(10.0);
+            if ui.button("Close").clicked() {
+                keep = false;
+            }
+        }
+        Dialog::ReleaseNotes => {
+            ui.set_width(width(520.0));
+            ui.heading("Release Notes");
+            ui.add_space(6.0);
+            for (version, changes) in [
+                (
+                    "0.2",
+                    &[
+                        "The program is now called NexTM.",
+                        "Notes import and export as Excel files.",
+                        "A link within a page lights up the line it goes to.",
+                        "Figures can be shown in the text, beside it, or in their own window.",
+                        "Menus rearranged to match the reader you know.",
+                    ][..],
+                ),
+                ("0.1", &["First version."][..]),
+            ] {
+                ui.label(egui::RichText::new(format!("Version {version}")).strong());
+                for c in changes {
+                    ui.label(format!("• {c}"));
+                }
+                ui.add_space(6.0);
+            }
+            if ui.button("Close").clicked() {
+                keep = false;
+            }
+        }
+        Dialog::Properties { rows, checking, path } => {
+            ui.set_width(width(560.0));
+            ui.heading("Properties");
+            ui.add_space(8.0);
+            if let Some(rx) = checking {
+                match rx.try_recv() {
+                    Ok(more) => {
+                        rows.extend(more);
+                        *checking = None;
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        rows.push(("Check".into(), "The check did not finish.".into()));
+                        *checking = None;
+                    }
+                    Err(_) => ctx.request_repaint_after(std::time::Duration::from_millis(60)),
+                }
+            }
+            egui::Grid::new("properties").num_columns(2).spacing([14.0, 6.0]).show(ui, |ui| {
+                for (what, value) in rows.iter() {
+                    ui.label(egui::RichText::new(what.as_str()).strong());
+                    ui.add(egui::Label::new(value.as_str()).selectable(true).wrap());
+                    ui.end_row();
+                }
+                if checking.is_some() {
+                    ui.label(egui::RichText::new("Checking it").strong());
+                    ui.label("Opening the file to see whether it can be shown…");
+                    ui.end_row();
+                }
+            });
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if ui.button("Copy path").clicked() {
+                    ctx.copy_text(path.clone());
+                }
+                if ui.button("Close").clicked() {
+                    keep = false;
+                }
+            });
+        }
+        Dialog::Notice { title, text } => {
+            ui.set_width(width(460.0));
+            ui.heading(title.as_str());
+            ui.add_space(8.0);
+            ui.label(text.as_str());
+            ui.add_space(10.0);
+            if ui.button("OK").clicked() {
+                keep = false;
+            }
+        }
+        Dialog::RemoveManual(path) => {
+            ui.set_width(width(420.0));
+            ui.heading("Remove from the list?");
+            ui.label("The manual file itself is not deleted.");
+            ui.label(egui::RichText::new(path.display().to_string()).color(Color32::GRAY));
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if ui.button("Remove").clicked() {
+                    app.store.library.retain(|m| &m.path != path);
+                    app.dirty = true;
+                    keep = false;
+                }
+                if ui.button("Cancel").clicked() {
+                    keep = false;
+                }
+            });
+        }
+        Dialog::RemoveNote(i) => {
+            ui.set_width(width(360.0));
+            ui.heading("Remove this note?");
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if ui.button("Remove").clicked() {
+                    if *i < app.store.notes.len() {
+                        app.store.notes.remove(*i);
+                        app.notes.selected = None;
+                        app.dirty = true;
+                    }
+                    keep = false;
+                }
+                if ui.button("Cancel").clicked() {
+                    keep = false;
+                }
+            });
+        }
+        Dialog::ClearHistory => {
+            ui.set_width(width(360.0));
+            ui.heading("Clear the history?");
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if ui.button("Clear History").clicked() {
+                    app.store.history.clear();
+                    app.dirty = true;
+                    keep = false;
+                }
+                if ui.button("Cancel").clicked() {
+                    keep = false;
+                }
+            });
+        }
+        Dialog::PickFile { folder, want } => {
+            let want = *want;
+            ui.set_width(width(640.0));
+            ui.heading(match want {
+                Want::Manual => "Choose a manual",
+                Want::Notes => "Select IADS notes Excel file",
+                Want::Workspace { .. } => "Choose the NexTM workspace folder",
+            });
+            ui.label(folder.display().to_string());
+            let ending = match want {
+                Want::Manual => Some(".iads"),
+                Want::Notes => Some(".xlsx"),
+                Want::Workspace { .. } => None,
+            };
+            let mut entries: Vec<(bool, PathBuf)> = std::fs::read_dir(&folder)
+                .map(|d| {
+                    d.flatten()
+                        .map(|e| (e.path().is_dir(), e.path()))
+                        .filter(|(dir, p)| {
+                            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or(".");
+                            !name.starts_with('.')
+                                && (*dir
+                                    || ending.is_some_and(|e| name.to_ascii_lowercase().ends_with(e)))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            entries.sort_by_key(|(dir, p)| (!dir, p.clone()));
+            let mut next = None;
+            egui::ScrollArea::vertical().max_height(screen.y * 0.55).show(ui, |ui| {
+                if let Some(up) = folder.parent() {
+                    if ui.button("⬆ Up one folder").clicked() {
+                        next = Some(up.to_path_buf());
+                    }
+                }
+                for (dir, p) in &entries {
+                    let name = p.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
+                    let label = if *dir { format!("🗀  {name}") } else { name.to_string() };
+                    if ui.button(label).clicked() {
+                        if *dir {
+                            next = Some(p.clone());
+                        } else if want == Want::Notes {
+                            app.import_notes(p);
+                            keep = false;
+                        } else if let Some(path) = app.add_manual(p) {
+                            app.open_manual(ui.ctx(), &path);
+                            keep = false;
+                        }
+                    }
+                }
+                keys::scroll(ui, Pane::Dialog);
+            });
+            if let Some(n) = next {
+                *folder = n;
+            }
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if let Want::Workspace { all_users } = want {
+                    if ui.button("Use this folder").clicked() {
+                        use_workspace(app, folder, all_users);
+                        keep = false;
+                    }
+                }
+                if ui.button("Cancel").clicked() {
+                    keep = false;
+                }
+            });
+        }
+    });
+    if keep && !modal.should_close() && app.dialog.is_none() {
+        app.dialog = Some(dialog);
+    }
+}
+
+#[cfg(test)]
+mod config_tests {
+    use super::*;
+    use crate::dataset::Config;
+
+    fn leaf(label: &str, applic: &str) -> Config {
+        Config { label: label.into(), applic: applic.into(), groups: Vec::new() }
+    }
+
+    /// The vehicle platform choices hold the models and have no tokens of their own.
+    fn platforms() -> Vec<ConfigGroup> {
+        let models = |name: &str, tokens: &[&str]| ConfigGroup {
+            name: name.into(),
+            single: true,
+            items: tokens.iter().map(|t| leaf(t, t)).collect(),
+        };
+        let platform = |label: &str, tokens: &[&str]| Config {
+            label: label.into(),
+            applic: String::new(),
+            groups: vec![models(label, tokens), models("Transmission", &["GENIV", "GENV"])],
+        };
+        vec![ConfigGroup {
+            name: "Select Vehicle Platform".into(),
+            single: true,
+            items: vec![platform("2.5 Ton", &["A1", "A2"]), platform("5 Ton", &["B1", "B2"])],
+        }]
+    }
+
+    #[test]
+    fn a_choice_that_only_holds_others_can_be_picked() {
+        let groups = platforms();
+        let five = &groups[0].items[1];
+        let token = branch_token(&groups[0], five).expect("a name of its own");
+        let mut selected: HashSet<String> = HashSet::new();
+        selected.insert(token.clone());
+        complete(&groups, &mut selected);
+        assert!(selected.contains("B1") && selected.contains("B2"));
+        assert!(!selected.contains("A1"), "the other platform stays out");
+        // Choosing the other platform instead drops the first one's models.
+        for other in &groups[0].items {
+            remove(&groups[0], other, &mut selected);
+        }
+        assert!(selected.is_empty());
+    }
+}

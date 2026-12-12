@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=NexTM
+Comment=Reader for technical manuals in .iads packages
+Exec=NexTM %F
+Icon=nextm
+Terminal=false
+Categories=Office;Viewer;
+StartupWMClass=nextm
