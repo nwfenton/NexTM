@@ -44,6 +44,7 @@ fn dark(style: &mut egui::Style) {
     style.spacing.interact_size.y = 20.0;
 }
 
+/// The square a menu entry's icon sits in.
 fn gutter(response: &Response) -> Rect {
     Rect::from_center_size(
         pos2(response.rect.min.x + GUTTER / 2.0, response.rect.center().y),
@@ -66,6 +67,7 @@ fn entry(ui: &mut Ui, enabled: bool, text: &str, keys: &str) -> Response {
     response
 }
 
+/// A menu entry with an icon.
 fn pictured(ui: &mut Ui, enabled: bool, icon: Icon, text: &str, keys: &str) -> Response {
     let response = entry(ui, enabled, text, keys);
     let colour = if enabled { theme::TEXT_LIGHT } else { theme::TEXT_DIM };
@@ -86,6 +88,7 @@ fn ticked(ui: &mut Ui, on: bool, text: &str, keys: &str) -> Response {
     response
 }
 
+/// A menu entry that opens a submenu.
 fn submenu(ui: &mut Ui, text: &str, add: impl FnOnce(&mut Ui)) {
     let (response, _) = SubMenuButton::new(text).ui(ui, add);
     theme::named(&response, egui::accesskit::Role::Button, text);
@@ -109,11 +112,13 @@ fn label(name: &str, underline: bool) -> egui::text::LayoutJob {
     job
 }
 
+/// True if the window is full screen.
 fn is_full_screen(ctx: &egui::Context) -> bool {
     ctx.input(|i| i.viewport().fullscreen.unwrap_or(false))
 }
 
 impl App {
+    /// Draws the menu bar (File, Edit, View, Help) and handles Alt+letter keys.
     pub(super) fn menu(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         // Alt and a menu's first letter opens it, as in the original. Holding
@@ -167,6 +172,7 @@ impl App {
         });
     }
 
+    /// The File menu.
     fn file_menu(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         ui.set_min_width(214.0);
@@ -216,6 +222,7 @@ impl App {
         }
     }
 
+    /// The Edit menu.
     fn edit_menu(&mut self, ui: &mut Ui) {
         ui.set_min_width(214.0);
         if entry(ui, self.copy_ready, "Copy", "Ctrl+C").clicked() {
@@ -237,6 +244,7 @@ impl App {
         });
     }
 
+    /// The View menu.
     fn view_menu(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         ui.set_min_width(234.0);
@@ -284,10 +292,14 @@ impl App {
         });
     }
 
+    /// The Help menu.
     fn help_menu(&mut self, ui: &mut Ui) {
         ui.set_min_width(180.0);
         if pictured(ui, true, Icon::Help, "Show Help", "").clicked() {
             self.dialog = Some(Dialog::Help);
+        }
+        if entry(ui, true, "User Manual", "").clicked() {
+            self.dialog = Some(Dialog::Manual { jump: None });
         }
         if entry(ui, true, "About NexTM", "").clicked() {
             self.dialog = Some(Dialog::About);

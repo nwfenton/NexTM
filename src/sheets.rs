@@ -51,15 +51,20 @@ const QTY: usize = 6;
 /// Columns up to the quantity always show; later ones only when filled.
 const ALWAYS: usize = QTY + 1;
 
+// ---- Building a workbook ----
+
+/// One worksheet of a workbook: its name and its XML.
 struct Sheet {
     name: String,
     xml: String,
 }
 
+/// The column letter for a zero-based column number.
 fn column(i: usize) -> char {
     (b'A' + i as u8) as char
 }
 
+/// Writes a text cell.
 fn text_cell(out: &mut String, col: usize, row: usize, style: u8, value: &str) {
     let _ = write!(
         out,
@@ -79,6 +84,7 @@ fn qty_cell(out: &mut String, col: usize, row: usize, value: &str) {
     }
 }
 
+/// The cells of a parts row, in the order of the PARTS columns.
 fn values(p: &Part) -> [String; PARTS.len()] {
     let more = |label: &str| {
         p.more.iter().find(|m| m.0 == label).map(|m| doc::plain(&m.1)).unwrap_or_default()
@@ -131,6 +137,7 @@ fn sheet_name(title: &str, taken: &[Sheet]) -> String {
     name
 }
 
+/// The XML of a worksheet with its column widths, rows and an optional filter.
 fn worksheet(widths: &[(u32, bool)], rows: &str, filter: &str) -> String {
     let mut s = format!("{DECLARATION}<worksheet xmlns=\"{MAIN}\"><cols>");
     for (i, (width, hidden)) in widths.iter().enumerate() {
@@ -190,6 +197,7 @@ fn parts_sheet(code: &str, title: &str, parts: &[&Part], taken: &[Sheet]) -> She
     Sheet { name: sheet_name(&heading, taken), xml: worksheet(&widths, &s, "A4:G4") }
 }
 
+/// Packs the sheets into the .xlsx file (a zip of XML parts).
 fn workbook(sheets: &[Sheet]) -> Vec<u8> {
     let mut types = format!(
         "{DECLARATION}<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\

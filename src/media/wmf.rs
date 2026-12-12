@@ -8,9 +8,14 @@ use resvg::tiny_skia::{
     PixmapPaint, Rect, Stroke, StrokeDash, Transform,
 };
 
+// ---- Windows metafiles (WMF) ----
+
+/// A point.
 type P = (f32, f32);
+/// A colour as red, green and blue bytes.
 type Rgb = [u8; 3];
 
+/// A read WMF file: the bytes, where records start, and the size and placement of the picture.
 pub struct Wmf {
     bytes: Vec<u8>,
     /// Where the first record starts.
@@ -22,14 +27,17 @@ pub struct Wmf {
     ext: P,
 }
 
+/// Reads a little-endian 16-bit number at a byte position, if the data reaches that far.
 fn u16_at(b: &[u8], at: usize) -> Option<u16> {
     Some(u16::from_le_bytes([*b.get(at)?, *b.get(at + 1)?]))
 }
 
+/// Reads a signed 16-bit number.
 fn i16_at(b: &[u8], at: usize) -> Option<i16> {
     u16_at(b, at).map(|v| v as i16)
 }
 
+/// Reads a 32-bit number.
 fn u32_at(b: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_le_bytes([*b.get(at)?, *b.get(at + 1)?, *b.get(at + 2)?, *b.get(at + 3)?]))
 }
@@ -39,6 +47,7 @@ fn w(p: &[u8], i: usize) -> f32 {
     i16_at(p, i * 2).unwrap_or(0) as f32
 }
 
+/// Reads a colour (red, green, blue) from a record.
 fn colour(p: &[u8], at: usize) -> Rgb {
     [
         p.get(at).copied().unwrap_or(0),
@@ -64,6 +73,7 @@ fn records(b: &[u8], from: usize) -> impl Iterator<Item = (u16, &[u8])> {
     })
 }
 
+/// Reads a WMF file, with or without the usual placeable header, checking it is a metafile.
 pub fn parse(bytes: &[u8]) -> Result<Wmf, String> {
     let (start, frame) = if u32_at(bytes, 0) == Some(0x9AC6_CDD7) {
         let f = (
@@ -108,6 +118,7 @@ pub fn parse(bytes: &[u8]) -> Result<Wmf, String> {
     Ok(Wmf { bytes: bytes.to_vec(), first, size, org, ext })
 }
 
+/// A pen as the metafile defines it: colour, width and line style.
 #[derive(Clone)]
 struct Pen {
     colour: Rgb,
@@ -116,12 +127,14 @@ struct Pen {
     style: u16,
 }
 
+/// A font as the metafile defines it: size and angle.
 #[derive(Clone)]
 struct Font1 {
     height: f32,
     escapement: f32,
 }
 
+/// An object in the metafile's object table (pen, brush, font ...).
 #[derive(Clone)]
 enum Obj {
     Pen(Pen),
@@ -131,6 +144,7 @@ enum Obj {
     Other,
 }
 
+/// The drawing state while records are played: window mapping, pen, brush, font, colours.
 #[derive(Clone)]
 struct Dc {
     org: P,
@@ -145,6 +159,7 @@ struct Dc {
     at: P,
 }
 
+/// A solid anti-aliased paint of one colour.
 fn paint(c: Rgb) -> Paint<'static> {
     let mut p = Paint::default();
     p.set_color_rgba8(c[0], c[1], c[2], 255);
@@ -152,6 +167,7 @@ fn paint(c: Rgb) -> Paint<'static> {
     p
 }
 
+/// The rectangle between two corner points, never empty.
 fn rect(a: P, b: P) -> Option<Rect> {
     let (l, t) = (a.0.min(b.0), a.1.min(b.1));
     Rect::from_ltrb(l, t, a.0.max(b.0).max(l + 0.01), a.1.max(b.1).max(t + 0.01))
@@ -180,10 +196,12 @@ fn dib(data: &[u8]) -> Option<image::RgbaImage> {
 }
 
 impl Wmf {
+    /// The picture's natural size.
     pub fn size(&self) -> (f32, f32) {
         (self.size.0.max(1.0), self.size.1.max(1.0))
     }
 
+    /// Plays the records into a bitmap of the given size, using `font` for text.
     pub fn render(&self, width: u32, height: u32, font: &FontArc) -> Option<Pixmap> {
         let mut pix = Pixmap::new(width.max(1), height.max(1))?;
         pix.fill(Color::WHITE);
@@ -457,6 +475,7 @@ fn draw_shape(pix: &mut Pixmap, dc: &Dc, s: P, path: Option<Path>, fillable: boo
 
 // ---- Enhanced Metafiles ----------------------------------------------------
 
+/// A read EMF file (the newer 32-bit metafile): its bytes, size and placement.
 pub struct Emf {
     bytes: Vec<u8>,
     size: (f32, f32),
@@ -464,10 +483,12 @@ pub struct Emf {
     ext: P,
 }
 
+/// Reads a signed 32-bit number.
 fn i32_at(b: &[u8], at: usize) -> Option<i32> {
     u32_at(b, at).map(|v| v as i32)
 }
 
+/// A 32-bit number as a float, for coordinates.
 fn f(b: &[u8], at: usize) -> f32 {
     i32_at(b, at).unwrap_or(0) as f32
 }
@@ -487,6 +508,7 @@ fn emf_records(b: &[u8]) -> impl Iterator<Item = (u32, &[u8])> {
     })
 }
 
+/// Reads an EMF file, checking its signature.
 pub fn parse_emf(bytes: &[u8]) -> Result<Emf, String> {
     if u32_at(bytes, 0) != Some(1) || bytes.get(40..44) != Some(b" EMF") {
         return Err("not an enhanced metafile".into());
@@ -517,10 +539,12 @@ pub fn parse_emf(bytes: &[u8]) -> Result<Emf, String> {
 }
 
 impl Emf {
+    /// The picture's natural size.
     pub fn size(&self) -> (f32, f32) {
         (self.size.0.max(1.0), self.size.1.max(1.0))
     }
 
+    /// Plays the records into a bitmap of the given size.
     pub fn render(&self, width: u32, height: u32, font: &FontArc) -> Option<Pixmap> {
         let mut pix = Pixmap::new(width.max(1), height.max(1))?;
         pix.fill(Color::WHITE);
@@ -781,6 +805,7 @@ fn place_image(
     pix.draw_pixmap(0, 0, src.as_ref(), &paint, Transform::from_row(sx, 0.0, 0.0, sy, a.0, a.1), None);
 }
 
+/// Draws text at a point with the current font, size and angle.
 fn draw_text(pix: &mut Pixmap, font: &FontArc, text: &str, at: P, dc: &Dc, sy: f32) {
     if text.trim().is_empty() {
         return;

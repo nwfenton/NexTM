@@ -46,6 +46,7 @@ fn escape_uri(s: &str) -> String {
     out
 }
 
+/// Decodes the `%xx` escapes of a web address.
 fn unescape_uri(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::new();
@@ -88,6 +89,7 @@ pub fn link_element(link: &str) -> String {
 
 // ---- writing ----------------------------------------------------------------
 
+/// Makes text safe to put in XML.
 pub(crate) fn escape_xml(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
@@ -105,10 +107,12 @@ pub(crate) fn escape_xml(s: &str) -> String {
     out
 }
 
+/// The eleven cells of a note's row (the last four are empty, as in the original's files).
 fn cells(r: &Row) -> [&str; 11] {
     [&r.dataset, &r.document, &r.category, &r.title, &r.text, &r.link, &r.author, "", "", "", ""]
 }
 
+/// A cell's text cut to the length a spreadsheet cell can hold.
 pub(crate) fn clipped(s: &str) -> &str {
     match s.char_indices().nth(CELL_LIMIT) {
         Some((i, _)) => &s[..i],
@@ -121,6 +125,7 @@ const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const RELS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const PACKAGE_RELS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
 
+/// The XML of the notes worksheet and its column setup.
 fn sheet(rows: &[Row]) -> (String, String) {
     let mut s = format!("{DECLARATION}<worksheet xmlns=\"{MAIN}\" xmlns:r=\"{RELS}\"><cols>");
     for (i, header) in HEADERS.iter().enumerate() {
@@ -242,6 +247,7 @@ pub fn write(rows: &[Row]) -> Vec<u8> {
     ])
 }
 
+/// Builds a zip file from named parts (stored, not compressed, which spreadsheets accept).
 pub(crate) fn zip(files: &[(&str, &str)]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut directory = Vec::new();
@@ -296,10 +302,12 @@ pub(crate) fn zip(files: &[(&str, &str)]) -> Vec<u8> {
 /// The largest part of a spreadsheet that is unpacked.
 const PART_LIMIT: u64 = 64 << 20;
 
+/// Reads a 16-bit number from a zip file's bytes.
 fn u16_at(b: &[u8], at: usize) -> Option<usize> {
     Some(u16::from_le_bytes(b.get(at..at + 2)?.try_into().ok()?) as usize)
 }
 
+/// Reads a 32-bit number from a zip file's bytes.
 fn u32_at(b: &[u8], at: usize) -> Option<usize> {
     Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?) as usize)
 }
@@ -349,6 +357,7 @@ fn local(name: &str) -> &str {
     name.rsplit(':').next().unwrap_or(name)
 }
 
+/// The child elements whose name, without any `prefix:`, matches.
 fn named<'a>(e: &'a Elem, name: &'a str) -> impl Iterator<Item = &'a Elem> {
     e.elements().filter(move |c| local(&c.name) == name)
 }
@@ -371,6 +380,7 @@ fn cell_text(e: &Elem, out: &mut String) {
     }
 }
 
+/// Tidies line breaks in a cell's text.
 fn tidy(s: &str) -> String {
     s.replace("_x000D_", "").replace("\r\n", "\n").replace('\r', "\n")
 }

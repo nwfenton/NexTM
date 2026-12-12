@@ -1,0 +1,170 @@
+# NexTM development guide
+
+For people who build, change or review NexTM. If you only want to read manuals,
+see the [User Manual](USER_MANUAL.md) (also inside the program, under
+**Help → User Manual**).
+
+## 1. Building
+
+| System | Command | State |
+|---|---|---|
+| Windows | `cargo build --release` | built and tested |
+| Linux | `cargo build --release` (on the Linux machine) | not tried |
+| Android | `cargo apk build --release` (needs the Android SDK, NDK and `cargo-apk`) | builds and is signed; never run on a device |
+
+* Install Rust from <https://rustup.rs>. The project builds with the stable toolchain.
+* `cargo build` makes a debug build (about two minutes; it is optimised, so it
+  is quick to run). A release build takes about six minutes.
+* `cargo test` runs the checks (about ten seconds). Please run it before every
+  commit; all of them should pass.
+* The program is `NexTM` (`target/release/NexTM.exe` on Windows). Give it one or
+  more `.iads` paths to open them, or none to open the library. Other options
+  are listed at the top of `src/main.rs` (for example `--data-dir DIR` to keep
+  settings in a separate folder, which is how to try things without touching
+  your own library).
+
+### Linux
+
+Install the usual windowing libraries first (X11 or Wayland, plus `libxkbcommon`
+and `libgl`). `packaging/linux` holds the icons and a menu entry to copy into
+`/usr/share` or `~/.local/share`. The Linux build has not been tried.
+
+### Android
+
+NexTM for Android is the same project as the Windows program, not a copy: only
+the start-up code (`src/android.rs`, the entry point in `src/lib.rs`) and a
+spacer under the status bar differ. Its own file list (in `ui/dialogs.rs`)
+replaces the system file box.
+
+To make the file:
+
+1. Install Rust's `aarch64-linux-android` target (`rustup target add aarch64-linux-android`).
+2. Install the Android SDK (platform 34, build tools 34.0.0, NDK 26.3.11579264)
+   and `cargo-apk` (`cargo install cargo-apk`).
+3. Set `ANDROID_HOME`, `ANDROID_NDK_ROOT` and `JAVA_HOME`.
+4. Point `CARGO_APK_RELEASE_KEYSTORE` and `CARGO_APK_RELEASE_KEYSTORE_PASSWORD`
+   at a signing key you made (never commit it; `.gitignore` already excludes
+   `*.keystore` and `*.jks`).
+5. Run `cargo apk build --release`. The file comes out in `target/release/apk`.
+
+Notes:
+
+* `cargo-apk` 0.10 prints a panic ("Bin is not compatible with Cdylib") after
+  the file is already made and signed. It can be ignored.
+* `cargo-apk` takes the version from `Cargo.toml`; do not add `version_name`
+  or `version_code` to the Android metadata.
+* Delete the old `NexTM.apk` before building, or you may copy a stale file.
+* To sideload: with USB debugging on, `adb install -r NexTM-android-arm64.apk`.
+  It is a 64-bit ARM build for Android 8.0 or newer.
+* Not yet checked on a device: that Android lets the app read manual files after
+  **Allow access to files**, and that the on-screen keyboard types into the
+  search box. Opening a PDF in another program is not expected to work on
+  Android yet.
+
+### Icons
+
+`assets/icon-256.png` is the window icon. `packaging/windows` holds the icon
+built into the `.exe`, `packaging/linux` the icons and menu entry,
+and `packaging/android` the launcher and notification pictures
+(`play-store-512.png` is for a store listing).
+
+## 2. Where things are
+
+The code is in one Cargo package: a library (`nextm_core`) that holds
+everything, and a thin program (`src/main.rs`) that starts it. Android loads
+the library directly.
+
+### Reading and understanding a manual
+
+| File | What it does |
+|---|---|
+| `package.rs` | Opens a `.iads` package (a zip-like container) and lists and reads the files inside. |
+| `xml.rs` | A small, forgiving XML reader, including the shared-text (entity) expansion manuals rely on. |
+| `dataset.rs` | The manual's own description: title, configurations, table of contents. |
+| `doc.rs` | Turns one manual XML page into blocks (paragraphs, tables, warnings, figures, steps) that can be drawn and printed. The biggest file. |
+| `walk.rs` | The troubleshooting walk-through: one question at a time, undo, show all steps. |
+| `titles.rs` | Contents-list names and work-package numbering, following the original's rules. |
+| `sheets.rs` | Writes the parts list as an Excel file. |
+| `notes_file.rs` | Reads and writes the notes spreadsheet. |
+| `export.rs` | Printable copies (PDF) and saving files. |
+| `practice.rs` | The made-up practice manual built into the program. |
+
+### Indexing and searching
+
+| File | What it does |
+|---|---|
+| `manual.rs` | Prepares a manual: builds the search index on first opening and saves it, and loads it afterwards. |
+| `search.rs` | The search itself: words, quotes, filters, ranking, and searching one section. |
+| `store.rs` | Everything NexTM remembers between runs (library, history, notes, settings) and where it is kept. |
+
+### Drawings, PDFs and video (`media/`)
+
+| File | What it does |
+|---|---|
+| `media/mod.rs` | Decides how to draw each kind of file and keeps drawing off the main thread. |
+| `media/cgm.rs` | CGM vector drawings. |
+| `media/wmf.rs` | Windows metafiles (WMF and EMF). |
+| `media/picdraw.rs` | `.pic` drawings: a picture with numbers and arrows laid over it. |
+| `media/spots.rs` | The clickable boxes on a drawing. |
+| `media/video.rs` | MP4 video. |
+
+### The window (`ui/`)
+
+| File | What it does |
+|---|---|
+| `ui/mod.rs` | The `App`: tabs, panels, the frame loop, and what happens on each action. |
+| `ui/menus.rs` | The File, Edit, View and Help menus. |
+| `ui/library.rs` | The library of manuals shown at start-up. |
+| `ui/panels.rs` | The left panels: contents, history, notes, search. |
+| `ui/page.rs` | Draws a page of a manual and handles clicks on it. |
+| `ui/viewer.rs` | The drawing, PDF and video pane. |
+| `ui/dialogs.rs` | Pop-up windows, including NexTM's own file list. |
+| `ui/manual_view.rs` | Shows the built-in user manual. |
+| `ui/keys.rs` | Keyboard control: which part of the window has focus and what the keys do. |
+| `ui/theme.rs` | Colours, fonts, icons, pop-up list style. |
+| `ui/clicks.rs` | Tests that drive the window as a person would (test-only). |
+| `printout.rs` | Makes the PDF of a page. |
+| `android.rs` | Android-only calls (access to files). |
+
+`MECHANICS.md` (and the matching `mechanics.json`) records how the original
+reader behaves: the rules and numbers NexTM follows, with where each was found.
+
+## 3. How the code is commented
+
+The comments are meant for a reader new to the project.
+
+* **Every file** starts with a `//!` paragraph saying what it is for.
+* **Every function, type and module** has a `///` comment saying what it does,
+  in plain words, and anything that is not obvious (what it returns, what it
+  assumes).
+* **Sections** inside a file are marked with a banner:
+  `// ---- Title ----`, with a blank line before and after.
+* **Paragraphs** of steps inside a long function, and the arms of a big
+  `match`, have a short `//` comment saying what they do and why.
+
+When you change code, keep the comment beside it true. A comment that says
+something the code no longer does is worse than none.
+
+## 4. Tests
+
+* Unit tests sit at the bottom of the file they test, in `#[cfg(test)] mod tests`.
+* `ui/clicks.rs` holds tests that open the window in a test rig, click buttons
+  by name and check what happened. They are the best place to see how the
+  window is meant to work. Add one for any new button or dialog.
+* Tests must not use real manuals. Use the practice manual or small made-up
+  data written into a temporary folder.
+
+## 5. Version and releases
+
+* The version is set in one place, `Cargo.toml`, and is shown in the About box.
+  It follows [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`.
+* A release is a commit that changes the version, a matching entry in the
+  **Release Notes** box (`ui/dialogs.rs`), and a tag named `vMAJOR.MINOR.PATCH`.
+* Build output, the Android file and signing keys are never committed.
+
+## 6. Keep manuals out of the repository
+
+Technical manuals are export-controlled. Do not commit a manual, a piece of
+one, an index made from one, or a picture of one (including screenshots made
+while testing). `.gitignore` excludes `*.iads`, `screenshots/` and `checks/`,
+but it cannot see inside other files: look before you commit.

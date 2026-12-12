@@ -13,6 +13,7 @@ use std::path::PathBuf;
 
 use nextm_core::ui::{self, Options};
 
+/// Starts the program: reads the command line (a manual to open, a data folder, picture-taking options) and opens the window.
 fn main() {
     let mut options = Options::default();
     let mut args = std::env::args_os().skip(1);

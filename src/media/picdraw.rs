@@ -10,14 +10,17 @@ use resvg::tiny_skia::{
 
 use super::Picture;
 
+/// A point.
 type P = (f32, f32);
 
+/// What a `.pic` drawing puts over its base picture: a number or an arrow.
 pub enum Item {
     Text(String, [f32; 4]),
     /// From, to, and whether an arrow head sits at the start.
     Line([f32; 4], bool),
 }
 
+/// A `.pic` drawing: its size, the base picture and the items laid over it.
 pub struct PicDrawing {
     size: (f32, f32),
     /// The picture under everything, and where it goes.
@@ -25,6 +28,7 @@ pub struct PicDrawing {
     items: Vec<Item>,
 }
 
+/// Reads a `window` attribute (four numbers) as left, top, right, bottom.
 fn window(e: &crate::xml::Elem) -> Option<[f32; 4]> {
     let v: Vec<f32> = e.attr("window")?.split_whitespace().filter_map(|n| n.parse().ok()).collect();
     (v.len() == 4).then(|| [v[0], v[1], v[2], v[3]])
@@ -75,10 +79,12 @@ pub fn parse(
 }
 
 impl PicDrawing {
+    /// The drawing's natural size.
     pub fn size(&self) -> (f32, f32) {
         self.size
     }
 
+    /// Draws the base picture, then the numbers and arrows over it, scaled to the bitmap.
     pub fn render(&self, width: u32, height: u32, font: &FontArc) -> Option<Pixmap> {
         let mut pix = Pixmap::new(width.max(1), height.max(1))?;
         pix.fill(Color::WHITE);

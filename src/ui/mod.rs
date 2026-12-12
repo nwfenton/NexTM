@@ -1,12 +1,24 @@
 //! The window: menu, toolbar, side panel, tabs, page area and status bar.
 
+// ---- Parts of the window, each in its own file ----
+
+/// The dialog boxes (help, configuration, notes, file lists and so on).
 mod dialogs;
+/// Keyboard control: which pane has the focus and what the keys do.
 mod keys;
+/// The library: the list of manuals shown at start-up.
 mod library;
+/// The user manual shown from the Help menu.
+mod manual_view;
+/// The File, Edit, View and Help menus.
 mod menus;
+/// Drawing one page of a manual.
 mod page;
+/// The left panels: contents, history, notes and search.
 mod panels;
+/// Colours, fonts and icons.
 mod theme;
+/// Drawings, PDFs and videos in a pane or window.
 mod viewer;
 #[cfg(test)]
 mod clicks;
@@ -1110,6 +1122,7 @@ impl App {
         }
         let list = small(ui, Icon::TabList, true, "List of open tabs");
         egui::Popup::menu(&list).show(|ui| {
+            theme::compact_menu(ui);
             for i in 0..n {
                 let title = self.tab_title(&self.tabs[i]);
                 if ui.selectable_label(i == at, title).clicked() {
@@ -1903,6 +1916,8 @@ fn file_view(ctx: &egui::Context, manual: &Arc<Manual>, entry: usize) -> View {
 impl eframe::App for App {
     fn ui(&mut self, root: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = root.ctx().clone();
+        // Housekeeping at the start of every frame: finish background work (loading, printing),
+        // then take any manuals dropped on the window.
         self.poll_loading();
         self.poll_printing(&ctx);
         let dropped: Vec<PathBuf> = ctx.input(|i| {
@@ -1913,6 +1928,7 @@ impl eframe::App for App {
                 self.open_manual(&ctx, &p);
             }
         }
+        // Text size and keyboard handling, then work out what each tab should show.
         self.apply_zoom(&ctx);
         keys::begin(&ctx, self.dialog.is_some());
         self.keys(&ctx);
@@ -1920,12 +1936,14 @@ impl eframe::App for App {
         self.build_view(&ctx);
         panels::run_search(self, &ctx);
 
+        // The window title follows the current page.
         let title = format!("{} - NexTM", self.tab_title(self.tab()));
         if title != self.title {
             self.title = title.clone();
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
         }
 
+        // The fixed bars first (menu, toolbar, status line), then the side panel, then the page area.
         let bare = |fill: Color32| egui::Frame::new().fill(fill);
         if self.top_inset > 0.0 {
             egui::Panel::top("top-inset")
@@ -1945,6 +1963,7 @@ impl eframe::App for App {
             .frame(bare(theme::TOOLBAR_BOTTOM))
             .show(root, |ui| self.toolbar(ui));
         // The status line only belongs to an open manual.
+        // The status line only belongs to an open manual.
         if self.current_manual().is_some() {
             egui::Panel::bottom("status")
                 .exact_size(33.0)
@@ -1952,6 +1971,7 @@ impl eframe::App for App {
                 .frame(bare(theme::STATUS_BAR))
                 .show(root, |ui| self.status_bar(ui));
         }
+        // The side panel (contents, search, history or notes).
         if let Some(panel) = self.panel {
             let space = root.available_width();
             let chosen = self.panel_width[usize::from(panel == Panel::Search)];
@@ -1964,6 +1984,7 @@ impl eframe::App for App {
                 .frame(bare(theme::PANEL))
                 .show(root, |ui| panels::show(self, ui, panel));
         }
+        // The middle: tab strip above, the open page or the library below.
         egui::CentralPanel::default()
             .frame(bare(Color32::WHITE))
             .show(root, |ui| {
@@ -1974,6 +1995,7 @@ impl eframe::App for App {
                 ui.scope_builder(UiBuilder::new().max_rect(rest), |ui| self.content(ui));
             });
 
+        // Things that float over the window: dialogs, pop-out drawings and the short message.
         dialogs::show(self, &ctx);
         let manuals = &self.manuals;
         let mut asked = Vec::new();
@@ -2012,6 +2034,7 @@ impl eframe::App for App {
                 self.step_history(&ctx, false);
             }
         }
+        // Draw the focus outline, save settings if they changed, and close if asked.
         keys::outline(&ctx);
         if self.dirty && self.shot.is_none() {
             self.store.save(&self.data_dir);
@@ -2024,13 +2047,13 @@ impl eframe::App for App {
     }
 }
 
-/// Open the window and run until it is closed.
 /// The icon shown on windows and the taskbar.
 fn window_icon() -> Arc<egui::IconData> {
     let png = include_bytes!("../../assets/icon-256.png");
     Arc::new(eframe::icon_data::from_png_bytes(png).unwrap_or_default())
 }
 
+/// Opens the window and runs until it is closed.
 pub fn run(options: Options, mut native: eframe::NativeOptions) -> eframe::Result {
     let quiet = options.screenshot.is_some();
     let mut viewport = egui::ViewportBuilder::default()

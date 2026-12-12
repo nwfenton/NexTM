@@ -9,6 +9,7 @@ use eframe::egui::{self, Context, Id, Key, Modifiers, Rect, Response, Stroke, St
 
 use super::theme;
 
+/// The parts of the window that can have the keyboard focus.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Pane {
     /// The table of contents, search, history or notes list at the left.
@@ -25,6 +26,7 @@ pub enum Pane {
 /// How far one press of an arrow key moves.
 const LINE: f32 = 40.0;
 
+/// The keyboard state kept between frames: the active pane and where the panes are.
 #[derive(Clone, Default)]
 struct State {
     active: Pane,
@@ -43,14 +45,17 @@ struct State {
     outline: bool,
 }
 
+/// The key under which the keyboard state is stored in egui's memory.
 fn id() -> Id {
     Id::unique("keyboard")
 }
 
+/// Reads the keyboard state.
 fn read(ctx: &Context) -> State {
     ctx.data(|d| d.get_temp::<State>(id())).unwrap_or_default()
 }
 
+/// Changes the keyboard state.
 fn change<R>(ctx: &Context, f: impl FnOnce(&mut State) -> R) -> R {
     ctx.data_mut(|d| f(d.get_temp_mut_or_default::<State>(id())))
 }
@@ -215,6 +220,7 @@ pub struct Moves {
 }
 
 impl Moves {
+    /// True if any scroll movement was asked for.
     pub fn any(self) -> bool {
         self.down != 0 || self.right != 0 || self.pages != 0 || self.end != 0
     }

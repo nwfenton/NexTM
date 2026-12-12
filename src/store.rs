@@ -10,6 +10,8 @@ use crate::dataset::Dataset;
 use crate::notes_file::{self, Row};
 use crate::package::{self, Package};
 
+// ---- Items the reader remembers ----
+/// A manual in the library: where its file is, how it is described, and its cover picture.
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct LibraryItem {
     pub path: PathBuf,
@@ -103,6 +105,7 @@ impl Imported {
 /// Paper choices for printed copies.
 pub const PAPER_SIZES: [&str; 3] = ["Letter", "Legal", "Tabloid"];
 
+/// The person's choice of paper for printing (size and direction).
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 pub struct PrintOptions {
@@ -111,6 +114,7 @@ pub struct PrintOptions {
     pub landscape: bool,
 }
 
+/// One part in the order cart: which figure and item it came from and how many to order.
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 pub struct CartItem {
@@ -146,6 +150,8 @@ impl CartItem {
     }
 }
 
+/// Everything saved between runs, kept as `state.json` in the data folder: library,
+/// history, notes, searches, cart, chosen configurations, and settings.
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Store {
@@ -182,8 +188,12 @@ pub struct Store {
     pub practice_added: bool,
 }
 
+// ---- Sizes and time ----
+
 /// The page text sizes the reader offers, in percent.
+/// Text size choices, smallest first (1.0 is the normal size).
 pub const TEXT_SIZES: [f32; 5] = [0.70, 0.85, 1.00, 1.30, 1.70];
+/// Days a page stays in the history by default.
 pub const HISTORY_DAYS: u32 = 30;
 /// Menu and panel sizes, smallest first.
 pub const APP_SIZES: [f32; 5] = [0.8, 0.9, 1.0, 1.1, 1.2];
@@ -213,6 +223,7 @@ pub fn age_label(visit: chrono::NaiveDate, today: chrono::NaiveDate) -> String {
     }
 }
 
+/// The current time, in seconds since 1970.
 pub fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -220,6 +231,9 @@ pub fn now() -> u64 {
         .unwrap_or(0)
 }
 
+// ---- Where the data folder is ----
+
+/// The folder named by an environment variable, if it is set.
 fn env_dir(key: &str) -> Option<PathBuf> {
     std::env::var_os(key).map(PathBuf::from)
 }
@@ -291,6 +305,7 @@ fn bring_over(old: &Path, new: &Path) {
     let _ = std::fs::write(new.join("state.json"), state);
 }
 
+/// Copies the plain files of one folder into another (not `state.json`, which is rewritten).
 fn copy_files(from: &Path, to: &Path) {
     let Ok(list) = std::fs::read_dir(from) else { return };
     let _ = std::fs::create_dir_all(to);
@@ -301,7 +316,11 @@ fn copy_files(from: &Path, to: &Path) {
     }
 }
 
+// ---- Loading, saving and changing the store ----
+
 impl Store {
+    /// Reads `state.json` from `dir`. A missing or damaged file gives an empty store, so the
+    /// program always starts.
     pub fn load(dir: &Path) -> Store {
         let file = dir.join("state.json");
         let mut s: Store = match std::fs::read(&file) {
@@ -326,6 +345,7 @@ impl Store {
         s
     }
 
+    /// Writes `state.json` safely (to a temporary file first, then renamed over the old one).
     pub fn save(&self, dir: &Path) {
         let _ = std::fs::create_dir_all(dir);
         if let Ok(bytes) = serde_json::to_vec_pretty(self) {
@@ -337,6 +357,7 @@ impl Store {
     }
 
     /// Read a package's description and add (or refresh) it in the library.
+    /// Adds a manual to the library: opens the package, reads its description and cover picture.
     pub fn add_manual(&mut self, dir: &Path, file: &Path) -> Result<(), String> {
         let file = std::path::absolute(file).map_err(|e| e.to_string())?;
         let pkg = Package::open(&file).map_err(|e| e.to_string())?;
@@ -385,6 +406,7 @@ impl Store {
         self.trim_history();
     }
 
+    /// Drops history older than `history_days`.
     pub fn trim_history(&mut self) {
         let oldest = now().saturating_sub(u64::from(self.history_days.max(1)) * 86_400);
         self.history.retain(|h| h.time >= oldest);
@@ -473,6 +495,7 @@ impl Store {
     }
 }
 
+/// The size in `TEXT_SIZES` closest to `scale`, for showing the current size as a name.
 pub fn nearest_text_size(scale: f32) -> f32 {
     if scale <= 0.0 {
         return 1.0;

@@ -8,6 +8,10 @@ use crate::package::Package;
 use crate::walk;
 use crate::xml::{self, Elem, Node};
 
+// ---- What a page is made of ----
+
+/// Where a click on a piece of text goes: another page, a figure or sheet, a line on this
+/// page, a file in the package, or a web address.
 #[derive(Debug, Clone)]
 pub enum Link {
     /// Another document, optionally at an element id.
@@ -24,6 +28,7 @@ pub enum Link {
     File(usize),
 }
 
+/// A stretch of text with one look (bold, italic, a link). Pages are lists of runs.
 #[derive(Debug, Clone, Default)]
 pub struct Run {
     pub text: String,
@@ -32,12 +37,15 @@ pub struct Run {
     pub link: Option<Link>,
 }
 
+/// Text as a list of runs.
 pub type Runs = Vec<Run>;
 
+/// The runs joined as plain text, with the looks thrown away.
 pub fn plain(runs: &[Run]) -> String {
     runs.iter().map(|r| r.text.as_str()).collect()
 }
 
+/// The three kinds of boxed notice in a manual.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AlertKind {
     Warning,
@@ -45,6 +53,7 @@ pub enum AlertKind {
     Note,
 }
 
+/// One cell of a table: its first column, how many columns it covers, and what it holds.
 #[derive(Debug, Clone)]
 pub struct Cell {
     pub col: usize,
@@ -55,6 +64,7 @@ pub struct Cell {
     pub center: bool,
 }
 
+/// A table: relative column widths, how many top rows are headings, and the rows.
 #[derive(Debug, Clone, Default)]
 pub struct Table {
     pub cols: Vec<f32>,
@@ -62,6 +72,7 @@ pub struct Table {
     pub rows: Vec<Vec<Cell>>,
 }
 
+/// One line of a parts list (a figure item), with the data the cart and spreadsheet need.
 #[derive(Debug, Clone, Default)]
 pub struct Part {
     pub item: String,
@@ -88,6 +99,7 @@ pub struct Part {
     pub orderable: bool,
 }
 
+/// One step of a guided troubleshooting page: what it shows, and the answers that lead on.
 #[derive(Debug, Clone, Default)]
 pub struct Test {
     pub id: String,
@@ -97,6 +109,7 @@ pub struct Test {
     pub end: bool,
 }
 
+/// One answer button of a troubleshooting step, and where it leads.
 #[derive(Debug, Clone, Default)]
 pub struct Answer {
     /// What the button says ("YES", "NO", a reading).
@@ -121,6 +134,8 @@ pub struct Ask {
     pub fill: bool,
 }
 
+/// One piece of a page, drawn top to bottom: headings, paragraphs, steps, tables, figures,
+/// notices, banners and so on. The page view, search and HTML export all read these.
 #[derive(Debug, Clone)]
 pub enum Block {
     /// Marks the position of an element id for links.
@@ -151,6 +166,8 @@ pub enum Block {
     EndTask,
 }
 
+/// A figure: its number and title, and its sheets (the drawings), each with the manual's
+/// own sheet number.
 #[derive(Debug, Clone, Default)]
 pub struct Figure {
     pub id: String,
@@ -197,6 +214,7 @@ pub fn sheet_of_total(labels: &[String], total: &str, count: usize, index: usize
     format!("{} of {total}", sheet_name(labels, index))
 }
 
+/// What an element id stands for, so a link can be worded ("Figure 4", "Table 2").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IdKind {
     Figure,
@@ -206,6 +224,7 @@ pub enum IdKind {
     Other,
 }
 
+/// Where an element id lives: its document, what it is, and its number.
 #[derive(Debug, Clone)]
 pub struct IdInfo {
     pub doc: u32,
@@ -224,6 +243,8 @@ pub struct Refs {
     pub ids: HashMap<String, IdInfo>,
 }
 
+/// A built page: the blocks to draw, its figures, and what the contents list and
+/// headers need to know about it.
 #[derive(Default)]
 pub struct Page {
     pub blocks: Vec<Block>,
@@ -247,6 +268,7 @@ pub struct Page {
     pub flow: walk::Flow,
 }
 
+/// A heading listed under a page in the contents tree.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Section {
     pub title: String,
@@ -315,6 +337,10 @@ fn page_sections(root: &str, found: &[Heading]) -> Vec<Section> {
     out
 }
 
+// ---- Building a page ----
+
+/// What the builder needs: the package, the page's path, cross-references, the chosen
+/// configuration, and the labels for configuration tokens.
 pub struct BuildOpts<'a> {
     pub pkg: &'a Package,
     pub path: &'a str,
@@ -338,6 +364,7 @@ pub fn parse_entry(pkg: &Package, path: &str, bytes: &[u8]) -> xml::Doc {
 /// A footnote reference reads as the footnote's term (the original shows an
 /// effectivity code such as "AP" this way, in titles too).
 fn name_footnote_refs(root: &mut xml::Elem) {
+    // Collects each footnote's id and its term.
     fn terms(e: &xml::Elem, out: &mut HashMap<String, String>) {
         if e.name == "ftnote" {
             if let (Some(id), Some(term)) = (e.attr("id"), e.find("term")) {
@@ -346,6 +373,7 @@ fn name_footnote_refs(root: &mut xml::Elem) {
         }
         e.elements().for_each(|c| terms(c, out));
     }
+    // Writes the term into each reference to a footnote that has no text.
     fn fill(e: &mut xml::Elem, terms: &HashMap<String, String>) {
         if e.name == "ftnref" && e.text().is_empty() {
             if let Some(term) = e.attr("xrefid").and_then(|id| terms.get(id)).cloned() {
@@ -365,6 +393,8 @@ fn name_footnote_refs(root: &mut xml::Elem) {
     }
 }
 
+/// The state kept while one page is built: the blocks so far, figures, ids, step counters,
+/// and which configuration ranges are open.
 struct Builder<'a> {
     o: &'a BuildOpts<'a>,
     /// Every element of this page that has an id.
@@ -403,7 +433,9 @@ struct Builder<'a> {
     inspected: u32,
 }
 
+/// Builds a page from its parsed XML. One pass over the tree, element by element.
 pub fn build(doc: &xml::Doc, o: &BuildOpts) -> Page {
+    // Records every element that has an id, so links on the page can find their target.
     fn index_ids<'a>(e: &'a Elem, out: &mut HashMap<&'a str, &'a Elem>) {
         if let Some(id) = e.attr("id") {
             out.entry(id).or_insert(e);
@@ -483,12 +515,16 @@ struct Column {
     fields: &'static [&'static str],
 }
 
+// ---- Pages made of fixed records ----
+
+/// How one kind of record list is set out: its title and columns.
 struct Layout {
     /// The title the original writes when the file gives none.
     title: &'static str,
     columns: Vec<Column>,
 }
 
+/// The layout for a record page named `name`, or `None` if it is not one.
 fn record_layout(name: &str) -> Option<Layout> {
     let c = |head, width, fields| Column { head, width, fields };
     let (title, columns) = match name {
@@ -600,6 +636,7 @@ fn record_layout(name: &str) -> Option<Layout> {
     Some(Layout { title, columns })
 }
 
+/// Collects every descendant element with this name, depth first.
 fn descendants<'a>(e: &'a Elem, name: &str, out: &mut Vec<&'a Elem>) {
     for c in e.elements() {
         if c.name == name {
@@ -665,10 +702,12 @@ fn mac_function(code: &str) -> String {
     name.to_string()
 }
 
+/// A table cell holding the given blocks.
 fn cell(col: usize, span: usize, blocks: Vec<Block>) -> Cell {
     Cell { col, span, blocks, joined: false, center: false }
 }
 
+/// A row of centred bold column headings.
 fn heading_row(heads: &[&str]) -> Vec<Cell> {
     heads
         .iter()
@@ -701,6 +740,7 @@ fn page_applicability(root: &Elem) -> String {
     named.join(" ")
 }
 
+/// The first `table` element in or below `e`.
 fn first_table(e: &Elem) -> Option<&Elem> {
     e.elements().find_map(|c| if c.name == "table" { Some(c) } else { first_table(c) })
 }
@@ -1427,6 +1467,7 @@ impl<'a> Builder<'a> {
         }
     }
 
+    // Elements that get a heading in the contents tree are noted first, with the block they start at.
     fn elem(&mut self, e: &Elem, indent: u8) {
         if !self.applies(e) {
             return;
@@ -1444,7 +1485,9 @@ impl<'a> Builder<'a> {
         }
         match name {
             // Not shown on the page.
+            // Metadata and index entries are not shown.
             "wp.metadata" | "tocentry" | "indxref" | "changeref" | "dcpno" => {}
+            // Text, headings and the title of a work package.
             "para" | "trim.para" => self.para(e, indent, String::new(), false),
             "title" => self.title(e, 2, false),
             "subtitle" => self.title(e, 2, false),
@@ -1484,6 +1527,7 @@ impl<'a> Builder<'a> {
                 }
                 self.close_applic(opened);
             }
+            // Procedures, steps and lists.
             "proc" => {
                 let opened = self.open_applic(e);
                 self.anchor(e, IdKind::Other, "");
@@ -1528,6 +1572,7 @@ impl<'a> Builder<'a> {
                     }
                 }
             }
+            // Document identity, footnotes, definitions and legends.
             "pubident" => {
                 let number = e.child("name").map(|n| {
                     let quoted = n.child("extref").and_then(|x| x.attr("docno"));
@@ -1580,6 +1625,7 @@ impl<'a> Builder<'a> {
                     }
                 }
             }
+            // Warnings, cautions and notes.
             "warning" | "caution" | "note" | "csi.alert" | "hazard" | "emergency" => {
                 let kind = match name {
                     "caution" => AlertKind::Caution,
@@ -1588,6 +1634,7 @@ impl<'a> Builder<'a> {
                 };
                 self.alert(e, kind, indent);
             }
+            // Guided troubleshooting: tests with state, indications, fault procedures (see the section below).
             "testwithstate" => self.test_with_state(e),
             // What a diagnostic page uses to work, not to be read.
             "precond" | "expression" | "stateinitialization" | "statemanipulation"
@@ -1642,6 +1689,7 @@ impl<'a> Builder<'a> {
                 }
                 self.out.push(Block::EndTask);
             }
+            // Operational checks and the checkout procedure.
             "opcheck" | "opcheck-tsproc" => {
                 self.checks = (self.checks.0 + 1, 0);
                 self.anchor(e, IdKind::Other, "");
@@ -1663,6 +1711,7 @@ impl<'a> Builder<'a> {
                 self.steps = [0; 6];
                 self.mixed(e, indent);
             }
+            // Troubleshooting indexes, figures, tables and charts.
             "tsindx" | "tsindx.symptom" | "tsindx.system" | "tsindx.messageword" => {
                 self.ts_index(e)
             }
@@ -1686,6 +1735,7 @@ impl<'a> Builder<'a> {
                 }]));
             }
             "initial_setup" => self.initial_setup(e),
+            // Task wrappers: maintenance, operator, unit and follow-on tasks.
             "maintsk" | "opertsk" | "opunutsk" | "surtsk" => {
                 for task in e.elements() {
                     if !self.applies(task) {
@@ -1723,11 +1773,13 @@ impl<'a> Builder<'a> {
                     self.out.extend(body);
                 }
             }
+            // Logic trees, function groups, parts list items and title pages.
             "logicproc" => self.logic_proc(e),
             "pi.category" => self.children(e, indent),
             "fncgrp" => self.function_group(e),
             "pi.item" => self.part_item(e, ""),
             "titlepg" | "frntcover" | "titleblk" | "chgsheet" => self.title_page(e),
+            // Reporting, distribution and notices of the front matter.
             "reporting" | "reporting.errors" => {
                 let body = self.sub_blocks(|b| {
                     for c in e.elements() {

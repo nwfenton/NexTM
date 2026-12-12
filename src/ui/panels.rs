@@ -22,6 +22,9 @@ use super::{dialogs, App, Dialog, Jump, Panel, Place};
 
 const ROW: f32 = 22.5;
 
+// ---- State of the side panels ----
+
+/// State of the table-of-contents panel: which folds are open and whether to scroll to the current page.
 #[derive(Default)]
 pub struct TocState {
     open: HashMap<PathBuf, HashSet<usize>>,
@@ -33,6 +36,7 @@ pub struct TocState {
     want: Option<usize>,
 }
 
+/// State of the notes panel: the selected note and the category shown.
 #[derive(Default)]
 pub struct NotesState {
     pub selected: Option<usize>,
@@ -40,6 +44,7 @@ pub struct NotesState {
     category: Option<String>,
 }
 
+/// What a search covers: the whole manual, or one section of it.
 #[derive(Clone, PartialEq, Eq, Default)]
 enum Scope {
     #[default]
@@ -49,6 +54,7 @@ enum Scope {
     All,
 }
 
+/// Everything the search panel remembers: the text, the mode, limits, results and progress.
 pub struct SearchState {
     pub text: String,
     mode: Mode,
@@ -71,6 +77,7 @@ pub struct SearchState {
 }
 
 impl Default for SearchState {
+    /// The starting search settings: all words, no limits.
     fn default() -> Self {
         SearchState {
             text: String::new(),
@@ -95,6 +102,7 @@ impl Default for SearchState {
 }
 
 impl SearchState {
+    /// Sets the search text and marks the results out of date.
     pub fn set_text(&mut self, text: &str) {
         self.text = text.to_string();
         self.invalidate();
@@ -114,15 +122,19 @@ impl SearchState {
         self.shown = 60;
     }
 
+    /// True while a search is waiting to start or running.
     pub fn pending(&self) -> bool {
         self.dirty || self.waiting > 0
     }
 
+    /// True if any limit (type, section, level, kind) narrows the search.
     fn filtered(&self) -> bool {
         self.categories != 0 || !self.level.is_empty() || self.kinds != 0 || self.scope != Scope::Manual
     }
 }
 
+/// Runs once a frame: starts a new search when the text or limits changed, and collects results
+/// from the search thread as they arrive.
 pub fn run_search(app: &mut App, ctx: &egui::Context) {
     // Follow the page: some limits depend on it.
     let here = app.tab().place.manual().cloned();
@@ -220,6 +232,9 @@ pub fn run_search(app: &mut App, ctx: &egui::Context) {
     app.search.order = order;
 }
 
+// ---- Drawing the panels ----
+
+/// The title strip at the top of a panel.
 fn header(app: &mut App, ui: &mut Ui, title: &str) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
     ui.painter().text(
@@ -271,6 +286,7 @@ fn header(app: &mut App, ui: &mut Ui, title: &str) {
     );
 }
 
+/// Draws whichever panel is chosen (contents, history, notes or search) in the left column.
 pub fn show(app: &mut App, ui: &mut Ui, panel: Panel) {
     let full = ui.max_rect();
     ui.painter().rect_filled(full, 0, theme::PANEL);
@@ -330,6 +346,7 @@ pub fn show(app: &mut App, ui: &mut Ui, panel: Panel) {
     ui.expand_to_include_rect(full);
 }
 
+/// A line of grey help text.
 fn hint(ui: &mut Ui, text: &str) {
     egui::Frame::new().inner_margin(egui::Margin::symmetric(10, 14)).show(ui, |ui| {
         ui.label(egui::RichText::new(text).color(theme::PANEL_SOFT));
@@ -357,12 +374,15 @@ fn reached(ds: &Dataset, node: usize, page: &super::page::PageState) -> usize {
     best.0
 }
 
+/// The "Collapse all" button of the contents panel.
 fn collapse_button(ui: &mut Ui) -> bool {
     theme::panel_button(ui, "Collapse all", 108.0, true)
         .on_hover_text("Close every fold-out in the table of contents")
         .clicked()
 }
 
+/// Draws the table of contents as a tree with fold-outs, the current page marked, and
+/// Previous and Next buttons.
 fn toc(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     let Some((path, manual)) = app.current_manual() else {
@@ -626,6 +646,7 @@ fn toc(app: &mut App, ui: &mut Ui) {
                 color,
             );
             resp.context_menu(|ui| {
+                theme::compact_menu(ui);
                 // A heading with no page of its own has nothing to open.
                 if node.path.is_some() && ui.button("Open in new tab").clicked() {
                     open_node = Some((n, true));
@@ -726,6 +747,7 @@ fn mark_row(app: &App, ui: &mut Ui, mark: &PageMark, selected: bool) -> egui::Re
     resp
 }
 
+/// Opens the page a history entry points at, or says so if its manual has moved.
 fn open_mark(app: &mut App, ctx: &egui::Context, mark: &PageMark) {
     if !mark.manual.exists() {
         app.message("That manual file is no longer where it was.");
@@ -734,6 +756,7 @@ fn open_mark(app: &mut App, ctx: &egui::Context, mark: &PageMark) {
     app.go(ctx, Place::Page { manual: mark.manual.clone(), doc: mark.doc.clone() }, Jump::Top);
 }
 
+/// A dark bar that folds a group of entries (such as "Today") open and shut.
 fn group_header(ui: &mut Ui, text: &str, id: egui::Id) -> bool {
     let mut open = ui.data_mut(|d| *d.get_temp_mut_or(id, true));
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width() - 14.0, 38.0), Sense::click());
@@ -761,6 +784,7 @@ fn group_header(ui: &mut Ui, text: &str, id: egui::Id) -> bool {
     open
 }
 
+/// Draws the history list, grouped by day, with Clear History.
 fn history(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     ui.add_space(10.0);
@@ -850,6 +874,7 @@ fn share_menu(app: &mut App, button: &egui::Response) {
     });
 }
 
+/// Draws the notes list for the current manual, with categories and note actions.
 fn notes(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     ui.add_space(10.0);
@@ -1030,6 +1055,7 @@ pub fn page_notes(app: &mut App, ui: &mut Ui) {
 
 // ---- search -----------------------------------------------------------------
 
+/// A small pill-shaped button that is lit when its limit is on.
 fn chip(ui: &mut Ui, on: bool, text: &str) -> egui::Response {
     let ink = if on { Color32::WHITE } else { theme::PANEL_TEXT };
     let g = ui.painter().layout_no_wrap(text.to_string(), theme::ui_font(13.5), ink);
@@ -1054,6 +1080,7 @@ fn chip(ui: &mut Ui, on: bool, text: &str) -> egui::Response {
     resp
 }
 
+/// A level name made readable ("maintenance_level" to "Maintenance level").
 fn level_label(level: &str) -> String {
     let mut c = level.replace('_', " ");
     if let Some(first) = c.get_mut(0..1) {
@@ -1062,6 +1089,7 @@ fn level_label(level: &str) -> String {
     c
 }
 
+/// Draws the search limits (work package type, section, level, kind, more filters); true if one changed.
 fn filters(app: &mut App, ui: &mut Ui, manual: Option<&(PathBuf, Arc<Manual>)>) -> bool {
     let mut changed = false;
     let s = &mut app.search;
@@ -1224,6 +1252,7 @@ fn filters(app: &mut App, ui: &mut Ui, manual: Option<&(PathBuf, Arc<Manual>)>) 
     changed
 }
 
+/// Draws the search box, its mode and limits, and the list of results.
 fn search_panel(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     let manual = app.current_manual();
@@ -1445,6 +1474,7 @@ const PREVIEWS_FOLDED: usize = 3;
 fn result_pick(row: &egui::Response) -> Option<bool> {
     let mut pick = None;
     row.context_menu(|ui| {
+        theme::compact_menu(ui);
         if ui.button("Open").clicked() {
             pick = Some(false);
             ui.close();

@@ -3,6 +3,7 @@
 
 use crate::xml::{Elem, Node};
 
+/// How a document's title is numbered in the contents.
 #[derive(Clone, Copy, PartialEq)]
 enum Class {
     /// Never numbered.
@@ -162,6 +163,7 @@ pub fn is_numbered(root: &Elem) -> bool {
     matches!(mapped(&root.name), Some((_, Class::Work)))
 }
 
+/// Collapses runs of spaces and line breaks into single spaces.
 fn squeeze(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -184,7 +186,9 @@ pub fn fill_terms<'a>(title: &mut String, term: impl Fn(&str) -> Option<&'a str>
     }
 }
 
+/// The words of a title element, without its footnotes.
 fn inner(e: &Elem) -> String {
+    // Adds the text below `e` to `out`, skipping footnote parts.
     fn walk(e: &Elem, out: &mut String) {
         for n in &e.children {
             match n {
@@ -206,6 +210,7 @@ fn inner(e: &Elem) -> String {
     squeeze(&out)
 }
 
+/// Collects every descendant with the name.
 fn descendants<'a>(e: &'a Elem, name: &str, out: &mut Vec<&'a Elem>) {
     for c in e.elements() {
         if c.name == name {
@@ -215,12 +220,14 @@ fn descendants<'a>(e: &'a Elem, name: &str, out: &mut Vec<&'a Elem>) {
     }
 }
 
+/// All descendants with the name.
 fn all<'a>(e: &'a Elem, name: &str) -> Vec<&'a Elem> {
     let mut out = Vec::new();
     descendants(e, name, &mut out);
     out
 }
 
+/// The first child with the name, skipping those under an element named `skip`.
 fn first<'a>(e: &'a Elem, name: &str, skip: &str) -> Option<&'a Elem> {
     for c in e.elements() {
         if c.name == name {
@@ -235,6 +242,7 @@ fn first<'a>(e: &'a Elem, name: &str, skip: &str) -> Option<&'a Elem> {
     None
 }
 
+/// The titles of several elements joined into one line.
 fn joined(items: &[&Elem]) -> String {
     squeeze(&items.iter().map(|e| inner(e)).collect::<Vec<_>>().join(" "))
 }
@@ -358,6 +366,7 @@ fn titled(e: &Elem, standard: &str) -> String {
     }
 }
 
+/// Adds a heading to the list when it has a title.
 fn push(out: &mut Vec<SubEntry>, e: &Elem, title: String, depth: u8) {
     if !title.is_empty() {
         let anchor = e.attr("id").unwrap_or("").to_string();
@@ -365,12 +374,14 @@ fn push(out: &mut Vec<SubEntry>, e: &Elem, title: String, depth: u8) {
     }
 }
 
+/// Adds an entry for each element of this name below `under`.
 fn titled_children(out: &mut Vec<SubEntry>, under: &Elem, name: &str, depth: u8) {
     for e in all(under, name) {
         push(out, e, titled(e, ""), depth);
     }
 }
 
+/// The headings that are listed under a page in the contents tree, depending on its kind.
 pub fn sub_entries(root: &Elem) -> Vec<SubEntry> {
     let mut out = Vec::new();
     match root.name.as_str() {

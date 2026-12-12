@@ -1,9 +1,14 @@
 //! Pictures, drawings, PDFs and video from a manual.
 
+/// CGM vector drawings (the usual format of manual line art).
 pub mod cgm;
+/// The clickable areas a drawing carries.
 pub mod spots;
+/// `.pic` drawings: a base picture with numbers and arrows laid over it.
 pub mod picdraw;
+/// Video files, played inside the program.
 pub mod video;
+/// Windows metafiles (WMF and EMF).
 pub mod wmf;
 
 use std::sync::OnceLock;
@@ -13,6 +18,8 @@ use image::RgbaImage;
 use resvg::{tiny_skia, usvg};
 
 use crate::package;
+
+// ---- Picture kinds ----
 
 /// A loaded picture that can be drawn at any size.
 pub enum Picture {
@@ -25,6 +32,8 @@ pub enum Picture {
     Pic(Box<picdraw::PicDrawing>),
 }
 
+// ---- Fonts for text inside drawings ----
+
 /// Where a system's own sans-serif fonts live (regular, bold).
 pub fn system_font_paths() -> [&'static [&'static str]; 2] {
     [
@@ -34,6 +43,9 @@ pub fn system_font_paths() -> [&'static [&'static str]; 2] {
             "/usr/share/fonts/liberation-sans/LiberationSans-Regular.ttf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
             "/system/fonts/Roboto-Regular.ttf",
+            "/system/fonts/RobotoStatic-Regular.ttf",
+            "/system/fonts/NotoSans-Regular.ttf",
+            "/system/fonts/DroidSans.ttf",
         ],
         &[
             "C:/Windows/Fonts/arialbd.ttf",
@@ -41,21 +53,93 @@ pub fn system_font_paths() -> [&'static [&'static str]; 2] {
             "/usr/share/fonts/liberation-sans/LiberationSans-Bold.ttf",
             "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
             "/system/fonts/Roboto-Bold.ttf",
+            "/system/fonts/RobotoStatic-Bold.ttf",
+            "/system/fonts/NotoSans-Bold.ttf",
+            "/system/fonts/DroidSans-Bold.ttf",
         ],
     ]
 }
 
+/// The folders Android keeps its fonts in.
+const ANDROID_FONT_DIRS: [&str; 3] = ["/system/fonts", "/product/fonts", "/system/product/fonts"];
+
+/// The bytes of the system's sans-serif font (`bold` or regular) if one can be read
+/// and understood, else `None`. The listed names are tried first. On Android, whose
+/// font names differ from one maker to the next, the font folders are then searched
+/// for any Roboto or Noto Sans file of the right weight.
+pub fn system_font(bold: bool) -> Option<Vec<u8>> {
+    let usable = |bytes: Vec<u8>| FontArc::try_from_vec(bytes.clone()).ok().map(|_| bytes);
+    for path in system_font_paths()[usize::from(bold)] {
+        if let Some(bytes) = std::fs::read(path).ok().and_then(usable) {
+            return Some(bytes);
+        }
+    }
+    if cfg!(target_os = "android") {
+        for family in ["roboto", "notosans-", "notosans["] {
+            for dir in ANDROID_FONT_DIRS {
+                let Ok(entries) = std::fs::read_dir(dir) else { continue };
+                let mut names: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+                names.sort();
+                for path in names {
+                    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_lowercase();
+                    let right_weight = if bold {
+                        name.contains("bold") && !name.contains("semi") && !name.contains("extra")
+                    } else {
+                        name.contains("regular") || name.contains("[")
+                    };
+                    if name.starts_with(family)
+                        && name.ends_with(".ttf")
+                        && right_weight
+                        && !name.contains("italic")
+                        && !name.contains("condensed")
+                        && !name.contains("mono")
+                    {
+                        if let Some(bytes) = std::fs::read(&path).ok().and_then(usable) {
+                            return Some(bytes);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// The font drawings use for their text: the first system font that loads, else a built-in one.
 fn drawing_font() -> &'static FontArc {
     static FONT: OnceLock<FontArc> = OnceLock::new();
     FONT.get_or_init(|| {
-        for p in system_font_paths()[0] {
-            if let Some(f) = std::fs::read(p).ok().and_then(|b| FontArc::try_from_vec(b).ok()) {
-                return f;
-            }
-        }
-        FontArc::try_from_slice(epaint_default_fonts::UBUNTU_LIGHT).expect("built-in font")
+        system_font(false)
+            .and_then(|b| FontArc::try_from_vec(b).ok())
+            .unwrap_or_else(|| FontArc::try_from_slice(epaint_default_fonts::UBUNTU_LIGHT).expect("built-in font"))
     })
 }
+
+/// Makes sure the generic names a drawing's text may ask for (serif, sans-serif,
+/// monospace) lead to a font that is really there. A drawing asks for Arial or
+/// Times New Roman; where the system has neither, text would otherwise be left out.
+fn name_generic_families(db: &mut usvg::fontdb::Database) {
+    use usvg::fontdb::{Family, Query};
+    let has = |db: &usvg::fontdb::Database, family: Family| {
+        db.query(&Query { families: &[family], ..Default::default() }).is_some()
+    };
+    let present = |db: &usvg::fontdb::Database, name: &str| has(db, Family::Name(name));
+    let best = ["Arial", "Roboto", "Liberation Sans", "DejaVu Sans", "Noto Sans", "Droid Sans", "Ubuntu"]
+        .into_iter()
+        .find(|n| present(db, n));
+    let Some(best) = best else { return };
+    if !has(db, Family::SansSerif) {
+        db.set_sans_serif_family(best);
+    }
+    if !has(db, Family::Serif) {
+        db.set_serif_family(best);
+    }
+    if !has(db, Family::Monospace) {
+        db.set_monospace_family(best);
+    }
+}
+
+// ---- Loading pictures ----
 
 /// `linked` fetches a picture that the drawing points to instead of holding.
 fn parse_svg(
@@ -67,7 +151,14 @@ fn parse_svg(
         usvg::FontdbResolver::new(|| {
             let mut db = usvg::fontdb::Database::new();
             db.load_system_fonts();
+            // fontdb does not look in Android's font folders by itself.
+            if cfg!(target_os = "android") {
+                for dir in ANDROID_FONT_DIRS {
+                    db.load_fonts_dir(dir);
+                }
+            }
             db.load_font_data(epaint_default_fonts::UBUNTU_LIGHT.to_vec());
+            name_generic_families(&mut db);
             db
         })
     });
@@ -99,6 +190,7 @@ fn parse_svg(
 }
 
 /// The file name of the picture, when a drawing file shows nothing else.
+/// Some drawing files only wrap another picture; this finds the wrapped picture's file name.
 fn wrapped_picture(bytes: &[u8]) -> Option<String> {
     fn only_a_picture(e: &crate::xml::Elem, href: &mut Option<String>) -> bool {
         e.elements().all(|c| match c.name.as_str() {
@@ -119,6 +211,7 @@ fn wrapped_picture(bytes: &[u8]) -> Option<String> {
     only_a_picture(&doc.root, &mut href).then_some(href).flatten()
 }
 
+/// True if the file name is a picture type the program can draw.
 pub fn is_picture(path: &str) -> bool {
     matches!(
         package::extension(path).as_str(),
@@ -127,6 +220,7 @@ pub fn is_picture(path: &str) -> bool {
     )
 }
 
+/// True if the file name is a video type.
 pub fn is_video(path: &str) -> bool {
     matches!(package::extension(path).as_str(), "mp4" | "m4v" | "mov")
 }
@@ -227,6 +321,7 @@ pub fn load_spots(pkg: &package::Package, entry: usize) -> Vec<spots::Spot> {
     }
 }
 
+/// Decodes a picture by its file type; `linked` fetches files it points to.
 fn load(
     path: &str,
     bytes: &[u8],
@@ -261,6 +356,8 @@ fn load(
         }
     }
 }
+
+// ---- Using a loaded picture ----
 
 impl Picture {
     pub fn size(&self) -> (f32, f32) {
@@ -325,6 +422,7 @@ impl Picture {
     }
 }
 
+/// Collects the words of an SVG drawing with their places, for search highlighting.
 fn svg_words(g: &usvg::Group, w: f32, h: f32, out: &mut Vec<(String, [f32; 4])>) {
     for node in g.children() {
         match node {
@@ -342,11 +440,14 @@ fn svg_words(g: &usvg::Group, w: f32, h: f32, out: &mut Vec<(String, [f32; 4])>)
     }
 }
 
+/// Converts a finished bitmap to a standard image.
 fn to_image(pix: tiny_skia::Pixmap) -> RgbaImage {
     // The drawing is opaque, so premultiplied and straight alpha are the same.
     let (w, h) = (pix.width(), pix.height());
     RgbaImage::from_raw(w, h, pix.take()).expect("pixmap size")
 }
+
+// ---- Old raster formats ----
 
 /// The words in a drawing file, for the search index.
 pub fn drawing_words(path: &str, bytes: &[u8]) -> String {
@@ -379,6 +480,7 @@ pub fn drawing_words(path: &str, bytes: &[u8]) -> String {
         .join(" ")
 }
 
+/// Collects the text of every `text` element (drawing words for search).
 fn collect_text_elements(e: &crate::xml::Elem, out: &mut Vec<String>) {
     if e.name == "text" {
         out.push(e.text());
@@ -431,6 +533,7 @@ fn cals(bytes: &[u8]) -> Result<RgbaImage, String> {
     })
 }
 
+/// Reads a PCX picture (an old paint format).
 fn pcx(b: &[u8]) -> Option<RgbaImage> {
     if b.len() < 128 || b[0] != 10 {
         return None;
@@ -492,6 +595,7 @@ fn pcx(b: &[u8]) -> Option<RgbaImage> {
 
 // ---- PDF ------------------------------------------------------------------
 
+/// A PDF opened for viewing: its page sizes, drawn one page at a time.
 pub struct Pdf {
     pdf: hayro::hayro_syntax::Pdf,
     /// Page sizes in points.
@@ -499,6 +603,7 @@ pub struct Pdf {
 }
 
 impl Pdf {
+    /// Opens a PDF from its bytes.
     pub fn open(bytes: Vec<u8>) -> Result<Pdf, String> {
         let pdf = hayro::hayro_syntax::Pdf::new(bytes)
             .map_err(|e| format!("the PDF could not be read ({e:?})"))?;
@@ -506,6 +611,7 @@ impl Pdf {
         Ok(Pdf { pdf, pages })
     }
 
+    /// Draws one page at a scale (limited so the bitmap stays a sensible size).
     pub fn render(&self, page: usize, scale: f32) -> Option<RgbaImage> {
         let page = self.pdf.pages().iter().nth(page)?;
         let (w, h) = page.render_dimensions();
@@ -647,5 +753,33 @@ mod pic_tests {
         let picture = super::load_entry(&pkg, entry);
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(picture.unwrap().size(), (6.0, 4.0));
+    }
+}
+
+#[cfg(test)]
+mod font_tests {
+    use super::*;
+
+    /// With only one font in the database (as on Android before its folders are
+    /// read), text that asks for Arial or a serif face must still find it.
+    #[test]
+    fn generic_font_names_lead_to_a_font_that_is_there() {
+        let mut db = usvg::fontdb::Database::new();
+        db.load_font_data(epaint_default_fonts::UBUNTU_LIGHT.to_vec());
+        let ask = |db: &usvg::fontdb::Database, f: usvg::fontdb::Family| {
+            db.query(&usvg::fontdb::Query { families: &[f], ..Default::default() }).is_some()
+        };
+        assert!(!ask(&db, usvg::fontdb::Family::Serif));
+        name_generic_families(&mut db);
+        assert!(ask(&db, usvg::fontdb::Family::Serif));
+        assert!(ask(&db, usvg::fontdb::Family::SansSerif));
+    }
+
+    #[test]
+    fn a_system_font_is_found_where_there_is_one() {
+        // Windows and most Linux machines have one; the built-in font is the fallback elsewhere.
+        if let Some(bytes) = system_font(false) {
+            assert!(FontArc::try_from_vec(bytes).is_ok());
+        }
     }
 }

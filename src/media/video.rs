@@ -7,6 +7,7 @@ use std::time::Instant;
 use rust_h264::decoder::{Frame, OrderedDecoder};
 use rust_h264::nal::{parse_avcc, parse_avcc_config};
 
+/// One frame of a video: where its bytes are, how long, and when it shows.
 #[derive(Clone, Copy)]
 struct Sample {
     start: usize,
@@ -15,12 +16,14 @@ struct Sample {
     sync: bool,
 }
 
+/// The video track: its bytes, decoder settings and frames.
 struct Track {
     data: Vec<u8>,
     config: Vec<u8>,
     samples: Vec<Sample>,
 }
 
+/// A decoded picture ready to show, with the time it belongs to.
 pub struct Picture {
     pub time: f64,
     pub width: usize,
@@ -28,6 +31,7 @@ pub struct Picture {
     pub rgb: Vec<u8>,
 }
 
+/// A video being played: the track, the position, and a background thread that decodes frames.
 pub struct Player {
     track: Arc<Track>,
     pub duration: f64,
@@ -41,6 +45,7 @@ pub struct Player {
 }
 
 impl Player {
+    /// Opens an MP4 and finds its video track.
     pub fn open(data: Vec<u8>) -> Result<Player, String> {
         let mp4 = re_mp4::Mp4::read_bytes(&data).map_err(|e| format!("not a playable MP4: {e}"))?;
         let track = mp4
@@ -82,6 +87,7 @@ impl Player {
         })
     }
 
+    /// The current playing position in seconds.
     pub fn position(&self) -> f64 {
         let t = if self.playing {
             self.base + self.since.elapsed().as_secs_f64()
@@ -91,6 +97,7 @@ impl Player {
         t.min(self.duration)
     }
 
+    /// Plays or pauses (and starts again from the beginning if it had ended).
     pub fn toggle(&mut self) {
         if !self.playing && self.position() >= self.duration - 0.05 {
             self.seek(0.0);
@@ -100,6 +107,7 @@ impl Player {
         self.playing = !self.playing;
     }
 
+    /// Jumps to a time and restarts decoding from there.
     pub fn seek(&mut self, to: f64) {
         let to = to.clamp(0.0, self.duration);
         self.base = to;
@@ -133,6 +141,7 @@ impl Player {
     }
 }
 
+/// Starts the decoding thread from a time; it sends finished pictures back over a channel.
 fn spawn(track: Arc<Track>, from: f64) -> Receiver<Picture> {
     let (tx, rx) = sync_channel::<Picture>(8);
     std::thread::spawn(move || {

@@ -19,6 +19,9 @@ const MAX_SNIPPETS: usize = 10;
 /// A page's score is its whole-term matches times this, plus its other matches.
 const FULL_HIT_WEIGHT: u32 = 10_000;
 
+// ---- Search terms and limits ----
+
+/// How the words of a search combine: all of them, any of them, or as an exact phrase.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Mode {
     #[default]
@@ -27,6 +30,7 @@ pub enum Mode {
     Phrase,
 }
 
+/// A search: its text, mode, and the limits that narrow it (kind of text, section, level, category).
 #[derive(Debug, Clone, Default)]
 pub struct Query {
     pub text: String,
@@ -41,6 +45,7 @@ pub struct Query {
     pub docs: Option<HashSet<u32>>,
 }
 
+/// A short preview of a match: the block, kind and text, with the matched ranges.
 #[derive(Debug, Clone)]
 pub struct Snippet {
     pub block: u32,
@@ -49,6 +54,7 @@ pub struct Snippet {
     pub marks: Vec<Range<usize>>,
 }
 
+/// One page that matched: its score and how many matches it holds.
 #[derive(Debug, Clone)]
 pub struct DocHit {
     pub doc: u32,
@@ -57,6 +63,7 @@ pub struct DocHit {
     pub snippets: Vec<Snippet>,
 }
 
+/// The outcome of a search: pages best first, previews, and counts per category for the limit buttons.
 #[derive(Debug, Default)]
 pub struct Results {
     pub hits: Vec<DocHit>,
@@ -79,10 +86,14 @@ pub fn terms(text: &str, mode: Mode) -> (Vec<String>, bool) {
     (words, quoted || mode == Mode::Phrase)
 }
 
+// ---- Matching ----
+
+/// True for letters, digits, underscore and non-ASCII bytes (the parts of a word).
 fn is_word(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80
 }
 
+/// True if a match sits between word boundaries.
 fn bounded(hay: &[u8], at: usize, len: usize) -> bool {
     (at == 0 || !is_word(hay[at - 1])) && (at + len >= hay.len() || !is_word(hay[at + len]))
 }
@@ -132,6 +143,7 @@ pub fn highlight(text: &str, words: &[String], phrase: bool) -> Vec<Range<usize>
     merge(marks)
 }
 
+/// Joins overlapping or touching match ranges.
 fn merge(mut marks: Vec<Range<usize>>) -> Vec<Range<usize>> {
     marks.sort_by_key(|r| r.start);
     let mut out: Vec<Range<usize>> = Vec::with_capacity(marks.len());
@@ -144,6 +156,7 @@ fn merge(mut marks: Vec<Range<usize>>) -> Vec<Range<usize>> {
     out
 }
 
+/// Cuts a preview around the first match, with some words either side.
 fn snippet(text: &str, marks: &[Range<usize>]) -> (String, Vec<Range<usize>>) {
     let first = marks.first().map(|m| m.start).unwrap_or(0);
     let mut start = 0;
@@ -179,6 +192,9 @@ fn snippet(text: &str, marks: &[Range<usize>]) -> (String, Vec<Range<usize>>) {
     (out, marks)
 }
 
+// ---- Running a search ----
+
+/// Runs a search over the index: finds the matches, applies the limits, scores each page and lists them.
 pub fn run(index: &Index, query: &Query) -> Results {
     let (words, phrase) = terms(&query.text, query.mode);
     let mut results = Results::default();
@@ -282,6 +298,7 @@ pub fn run(index: &Index, query: &Query) -> Results {
     results
 }
 
+/// What one page has so far: which words were seen and how many whole and partial matches.
 #[derive(Default)]
 struct Found {
     /// Bit per search word seen.

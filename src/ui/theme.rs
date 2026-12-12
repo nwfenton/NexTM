@@ -7,6 +7,8 @@ use eframe::egui::{
     Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, Vec2,
 };
 
+// ---- Colours ----
+
 /// The NexTM brand colours.
 pub const NIGHT: Color32 = Color32::from_rgb(0x07, 0x1E, 0x4A);
 pub const SERVICE: Color32 = Color32::from_rgb(0x0B, 0x3A, 0x8C);
@@ -16,6 +18,7 @@ pub const MIST: Color32 = Color32::from_rgb(0xEE, 0xF1, 0xF5);
 /// The lighter red the brand uses on dark backgrounds.
 pub const SIGNAL_ON_DARK: Color32 = Color32::from_rgb(0xFF, 0x4D, 0x5E);
 
+// The bars and bands of the window.
 pub const TITLE_BAR: Color32 = NIGHT;
 pub const TOOLBAR_TOP: Color32 = Color32::from_rgb(0x0C, 0x28, 0x60);
 pub const TOOLBAR_BOTTOM: Color32 = NIGHT;
@@ -59,15 +62,21 @@ pub const SPOT: Color32 = Color32::from_rgba_premultiplied(0, 77, 0, 77);
 pub const SPOT_HOVER: Color32 = Color32::from_rgba_premultiplied(77, 50, 0, 77);
 pub const SPOT_CHOSEN: Color32 = Color32::from_rgba_premultiplied(0, 0, 77, 77);
 
+// ---- Fonts ----
+
+/// The font for menus, buttons and other program text.
 pub fn ui_font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Proportional)
 }
+/// The bold form of the program font.
 pub fn ui_bold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("ui-bold".into()))
 }
+/// The font for manual text (the face the original uses for pages).
 pub fn doc_font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("doc".into()))
 }
+/// The bold form of the manual font.
 pub fn doc_bold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("doc-bold".into()))
 }
@@ -76,24 +85,26 @@ pub fn doc_bold(size: f32) -> FontId {
 pub fn install_fonts(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
     let fallback = fonts.families[&FontFamily::Proportional].clone();
-    let [regular, bold] = crate::media::system_font_paths();
-    let mut add = |name: &str, paths: &[&str], family: FontFamily| {
+    // The system's regular and bold sans-serif fonts, found once (on Android by
+    // searching the font folders, since makers name the files differently). A
+    // bold that cannot be found is made from the regular.
+    let regular = crate::media::system_font(false);
+    let bold = crate::media::system_font(true).or_else(|| regular.clone());
+    let mut add = |name: &str, first: &[&str], system: &Option<Vec<u8>>, family: FontFamily| {
         let mut chain = Vec::new();
-        if let Some(bytes) = paths.iter().find_map(|p| std::fs::read(p).ok()) {
+        // A font of the system's own look (Segoe UI) comes first where there is one.
+        let own = first.iter().find_map(|p| std::fs::read(p).ok());
+        if let Some(bytes) = own.or_else(|| system.clone()) {
             fonts.font_data.insert(name.to_string(), Arc::new(FontData::from_owned(bytes)));
             chain.push(name.to_string());
         }
         chain.extend(fallback.clone());
         fonts.families.insert(family, chain);
     };
-    let mut ui_paths = vec!["C:/Windows/Fonts/segoeui.ttf"];
-    ui_paths.extend_from_slice(regular);
-    let mut ui_bold_paths = vec!["C:/Windows/Fonts/segoeuib.ttf"];
-    ui_bold_paths.extend_from_slice(bold);
-    add("ui", &ui_paths, FontFamily::Proportional);
-    add("ui-bold", &ui_bold_paths, FontFamily::Name("ui-bold".into()));
-    add("doc", regular, FontFamily::Name("doc".into()));
-    add("doc-bold", bold, FontFamily::Name("doc-bold".into()));
+    add("ui", &["C:/Windows/Fonts/segoeui.ttf"], &regular, FontFamily::Proportional);
+    add("ui-bold", &["C:/Windows/Fonts/segoeuib.ttf"], &bold, FontFamily::Name("ui-bold".into()));
+    add("doc", &[], &regular, FontFamily::Name("doc".into()));
+    add("doc-bold", &[], &bold, FontFamily::Name("doc-bold".into()));
     ctx.set_fonts(fonts);
 }
 
@@ -101,6 +112,24 @@ pub fn install_fonts(ctx: &egui::Context) {
 pub const SCROLL_SLIM: f32 = 8.0;
 pub const SCROLL_WIDE: f32 = 17.0;
 
+// ---- Pop-up lists ----
+
+/// Makes the list in a pop-up (right-click menus, the tab list) compact and tidy:
+/// smaller words, snug padding, rows tall enough to touch, and no wrapping of a
+/// choice into a narrow column when the pop-up opens near the window's right edge.
+pub fn compact_menu(ui: &mut Ui) {
+    let style = ui.style_mut();
+    style.wrap_mode = Some(egui::TextWrapMode::Extend);
+    style.text_styles.insert(egui::TextStyle::Button, ui_font(14.0));
+    style.spacing.button_padding = vec2(8.0, 3.0);
+    style.spacing.item_spacing = vec2(6.0, 1.0);
+    style.spacing.interact_size.y = 26.0;
+    ui.set_min_width(150.0);
+}
+
+// ---- Overall look of the widgets ----
+
+/// Sets egui's look to match the original: light theme, our colours, sizes, scroll bars and spacing.
 pub fn apply_style(ctx: &egui::Context) {
     ctx.set_theme(egui::Theme::Light);
     ctx.all_styles_mut(|style| {
@@ -150,6 +179,9 @@ pub fn gradient(painter: &Painter, rect: Rect, top: Color32, bottom: Color32) {
     painter.add(Shape::mesh(mesh));
 }
 
+// ---- Icons ----
+
+/// Every hand-drawn icon the program uses (see `paint_icon`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Icon {
     Back,
@@ -197,6 +229,7 @@ pub enum Icon {
     Tray,
 }
 
+/// Draws an arc of a circle as a polyline.
 fn arc(painter: &Painter, c: Pos2, r: f32, from: f32, to: f32, stroke: Stroke) {
     let points = (0..=20)
         .map(|i| {

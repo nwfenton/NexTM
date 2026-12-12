@@ -19,6 +19,8 @@ use crate::manual::Manual;
 use crate::media;
 use crate::store::PrintOptions;
 
+// ---- Page size and colours ----
+
 const MARGIN: f32 = 43.0;
 /// Room above and below the text for the headings and markings.
 const TOP: f32 = 56.0;
@@ -29,6 +31,7 @@ const CELL: f32 = 3.0;
 /// Screen units (the text is 18.75 there) to points.
 const FROM_SCREEN: f32 = SIZE / 18.75;
 
+/// A colour as red, green and blue between 0 and 1.
 type Rgb = [f32; 3];
 const INK: Rgb = [0.0, 0.0, 0.0];
 const WHITE: Rgb = [1.0, 1.0, 1.0];
@@ -59,6 +62,8 @@ fn font_files() -> Vec<Vec<u8>> {
     files.push(epaint_default_fonts::HACK_REGULAR.to_vec());
     files
 }
+/// One font file: its parsed face, the bytes, and which glyphs the page uses (only those are
+/// put in the PDF).
 
 struct Font<'a> {
     face: Face<'a>,
@@ -76,9 +81,11 @@ struct Piece {
     width: f32,
 }
 
+/// The fonts in order of preference; a character comes from the first one that has it.
 struct Fonts<'a>(Vec<Font<'a>>);
 
 impl<'a> Fonts<'a> {
+    /// Loads every font file, failing if the main one cannot be read.
     fn new(files: &'a [Vec<u8>]) -> Result<Fonts<'a>, String> {
         let fonts = files
             .iter()
@@ -95,6 +102,7 @@ impl<'a> Fonts<'a> {
         Ok(Fonts(fonts))
     }
 
+    /// Turns text into positioned glyphs, choosing a font for each character.
     fn shape(&mut self, text: &str, bold: bool, size: f32) -> Vec<Piece> {
         let mut out: Vec<Piece> = Vec::new();
         for c in text.chars() {
@@ -127,12 +135,14 @@ impl<'a> Fonts<'a> {
         out
     }
 
+    /// The width of some text in points.
     fn width(&mut self, text: &str, bold: bool, size: f32) -> f32 {
         self.shape(text, bold, size).iter().map(|p| p.width).sum()
     }
 }
 
 // ---- what goes on a sheet ----------------------------------------------------
+/// One drawing instruction placed on a sheet: text, a filled box, a line or a picture.
 
 #[derive(Clone)]
 enum Op {
@@ -143,6 +153,7 @@ enum Op {
 }
 
 impl Op {
+    /// The same instruction moved down by `by` points.
     fn down(mut self, by: f32) -> Op {
         match &mut self {
             Op::Text { y, .. } | Op::Fill { y, .. } | Op::Image { y, .. } => *y += by,
@@ -176,6 +187,7 @@ struct Item {
     row: Option<Row>,
 }
 
+/// A table row being laid out: its cells, which table it belongs to, whether it is a heading row.
 #[derive(Clone)]
 struct Row {
     cells: Vec<CellFlow>,
@@ -183,6 +195,7 @@ struct Row {
     head: bool,
 }
 
+/// One cell of a row: its place and width, the lines inside it, and whether it has borders.
 #[derive(Clone)]
 struct CellFlow {
     x: f32,
@@ -193,6 +206,7 @@ struct CellFlow {
     bottom: bool,
 }
 
+/// The height of a line or row; a row is as tall as its tallest cell.
 fn height(item: &Item) -> f32 {
     match &item.row {
         None => item.h,
@@ -227,6 +241,7 @@ struct Word {
     new_line: bool,
 }
 
+/// Splits runs of text into words, each remembering its look, so lines can break between them.
 fn words(runs: &[Run], style: Style) -> Vec<Word> {
     let mut out = Vec::new();
     let mut word = Word::default();
@@ -266,8 +281,11 @@ fn words(runs: &[Run], style: Style) -> Vec<Word> {
     out
 }
 
+/// A drawn piece of text: its glyphs, whether it is italic, and its colour.
 type Set = (Piece, bool, Rgb);
 
+/// The layout engine: turns blocks into one long list of lines and rows, using fonts and the
+/// loaded pictures. A later step cuts that list into sheets.
 struct Layout<'a> {
     fonts: Fonts<'a>,
     frames: Vec<Frame>,
@@ -283,16 +301,19 @@ struct Layout<'a> {
 }
 
 impl Layout<'_> {
+    /// Adds one line (a height and its drawing instructions).
     fn push(&mut self, h: f32, ops: Vec<Op>, keep: bool) {
         let frames = self.inside.clone();
         self.out.push(Item { h, ops, frames, keep, ..Default::default() });
     }
 
+    /// Adds blank room of the given height.
     fn space(&mut self, h: f32) {
         let frames = self.inside.clone();
         self.out.push(Item { h, frames, blank: true, ..Default::default() });
     }
 
+    /// Runs `add` and returns the lines it made instead of keeping them (for cells, which are laid out alone first).
     fn sub(&mut self, add: impl FnOnce(&mut Self)) -> Vec<Item> {
         let before = std::mem::take(&mut self.out);
         add(self);
@@ -350,6 +371,7 @@ impl Layout<'_> {
         lines
     }
 
+    /// Positions the pieces of one wrapped line, centring it when the style says so.
     fn line_ops(&self, line: Vec<(f32, Set)>, x: f32, width: f32, style: Style) -> Vec<Op> {
         let long = line.last().map_or(0.0, |(at, s)| at + s.0.width);
         let x = if style.center { x + (width - long).max(0.0) / 2.0 } else { x };
@@ -375,6 +397,7 @@ impl Layout<'_> {
         }
     }
 
+    /// Adds a paragraph of plain text.
     fn plain(&mut self, text: &str, style: Style, x: f32, width: f32, keep: bool) {
         let run = Run { text: text.to_string(), ..Default::default() };
         self.text(&[run], style, x, width, Vec::new(), keep);
@@ -396,11 +419,13 @@ impl Layout<'_> {
             .collect()
     }
 
+    /// Adds a horizontal rule.
     fn rule(&mut self, x: f32, width: f32) {
         let line = Op::Stroke { from: (x, 2.0), to: (x + width, 2.0), width: 1.5, colour: INK };
         self.push(4.0, vec![line], false);
     }
 
+    /// Adds what `add` lays out inside a coloured border (the frame of a warning or note).
     fn framed(&mut self, x: f32, w: f32, colour: Rgb, line: f32, add: impl FnOnce(&mut Self)) {
         self.frames.push(Frame { x, w, colour, line });
         self.inside.push(self.frames.len() - 1);
@@ -415,6 +440,7 @@ impl Layout<'_> {
         self.inside.pop();
     }
 
+    /// Adds a picture scaled to fit the width and the room left on a sheet, with its caption.
     fn picture(&mut self, entry: usize, x: f32, width: f32, tallest: f32, caption: &[String]) {
         let tallest = tallest.min(self.room - 14.0 * caption.len() as f32 - 8.0);
         let mut ops = Vec::new();
@@ -439,6 +465,7 @@ impl Layout<'_> {
         }
     }
 
+    /// Adds the small icons of a warning in a row.
     fn icons(&mut self, icons: &[usize], x: f32, width: f32) {
         let found: Vec<(usize, f32, f32)> = icons
             .iter()
@@ -461,6 +488,7 @@ impl Layout<'_> {
         self.space(GAP);
     }
 
+    /// Lays out a list of blocks; parts that follow one another are gathered into one table.
     fn blocks(&mut self, list: &[Block], x: f32, width: f32, compact: bool) {
         let mut i = 0;
         while i < list.len() {
@@ -480,10 +508,13 @@ impl Layout<'_> {
         }
     }
 
+    /// Lays out one block: this `match` decides how each kind of block prints.
     fn block(&mut self, block: &Block, x: f32, width: f32, compact: bool) {
         let gap = if compact { 2.0 } else { GAP };
         match block {
+            // Anchors and the parts that are gathered into one table elsewhere print nothing here.
             Block::Anchor(_) | Block::Part(_) => {}
+            // Titles and headings.
             Block::Title { runs, level, center } => {
                 let style = if *level == 0 {
                     let number = runs.first().is_some_and(|r| r.text.starts_with("TM "));
@@ -517,6 +548,7 @@ impl Layout<'_> {
                 self.text(runs, BOLD, x + used, width - used, beside, true);
                 self.space(gap);
             }
+            // Paragraphs.
             Block::Para { runs, indent, label, center } => {
                 let labelled = *indent == doc::LABEL_COLUMN;
                 let levelled = !labelled && *indent >= doc::LEVELLED;
@@ -536,6 +568,7 @@ impl Layout<'_> {
                     self.space(gap);
                 }
             }
+            // Rules, tags and the end of a task.
             Block::Rule => {
                 self.rule(x, width);
                 self.space(gap);
@@ -559,6 +592,7 @@ impl Layout<'_> {
                 self.rule(x, width);
                 self.space(gap);
             }
+            // Warnings, cautions and notes get a coloured frame.
             Block::Alert { kind, icons, body, indent } => {
                 let (label, colour, ink) = match kind {
                     AlertKind::Warning => ("WARNING", RED, WHITE),
@@ -589,6 +623,7 @@ impl Layout<'_> {
                 self.framed(x, width, INK, 0.8, |me| me.blocks(body, x + 8.0, width - 16.0, compact));
                 self.space(gap);
             }
+            // Tests, gates and answers of guided pages print in full (every branch).
             Block::Test(t) => {
                 let number = self.boxes.get(&t.id).copied();
                 self.framed(x, width, INK, 0.8, |me| {
@@ -640,6 +675,7 @@ impl Layout<'_> {
                 }
                 self.space(gap);
             }
+            // Tables, figures and pictures.
             Block::Table(t) => {
                 self.table(t, x, width);
                 self.space(gap);
@@ -715,6 +751,7 @@ impl Layout<'_> {
         out
     }
 
+    /// Lays out a table, with column widths worked out and cells joined across rows.
     fn table(&mut self, t: &Table, x: f32, width: f32) {
         let widths = self.columns(t, width);
         let left = |col: usize| x + widths[..col.min(widths.len())].iter().sum::<f32>();
@@ -776,6 +813,7 @@ impl Layout<'_> {
         }
     }
 
+    /// Lays out a run of parts as one table with the original's columns.
     fn parts(&mut self, list: &[Block], x: f32, width: f32) {
         let para = |runs: Vec<Run>| Block::Para { runs, indent: 0, label: String::new(), center: false };
         let words = |text: &str| vec![Run { text: text.to_string(), ..Default::default() }];
@@ -828,6 +866,7 @@ impl Layout<'_> {
 
 // ---- cutting into sheets -----------------------------------------------------
 
+/// One sheet of paper: its drawing instructions and where each border starts and ends on it.
 #[derive(Default)]
 struct Sheet {
     ops: Vec<Op>,
@@ -836,6 +875,7 @@ struct Sheet {
 }
 
 impl Sheet {
+    /// Places a line or row at height `y` on this sheet.
     fn put(&mut self, item: &Item, y: f32) {
         let h = height(item);
         for &f in &item.frames {
@@ -889,6 +929,7 @@ fn split(item: &Item, room: f32) -> (Item, Item) {
     (first, rest)
 }
 
+/// Cuts the long list of lines into sheets, splitting tall rows and repeating a table's heading rows.
 fn paginate(items: Vec<Item>, top: f32, bottom: f32) -> Vec<Sheet> {
     let mut sheets = vec![Sheet::default()];
     let mut y = top;
@@ -958,6 +999,7 @@ fn paginate(items: Vec<Item>, top: f32, bottom: f32) -> Vec<Sheet> {
 
 // ---- pictures ----------------------------------------------------------------
 
+/// A picture as pixels ready to be put in the PDF (size, colour or grey, compressed bytes).
 struct Raster {
     w: u32,
     h: u32,
@@ -965,6 +1007,7 @@ struct Raster {
     data: Vec<u8>,
 }
 
+/// Compresses bytes for the PDF.
 fn pack(bytes: &[u8]) -> Vec<u8> {
     let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::new(5));
     // Writing into memory does not fail.
@@ -972,6 +1015,7 @@ fn pack(bytes: &[u8]) -> Vec<u8> {
     z.finish().unwrap_or_default()
 }
 
+/// Draws a package picture at the width wanted and turns it into pixels.
 fn rasterize(manual: &Manual, entry: usize, width: u32) -> Option<Raster> {
     let picture = media::load_entry(&manual.pkg, entry).ok()?;
     let width = if picture.is_vector() { width } else { width.min(picture.size().0 as u32) };
@@ -1065,6 +1109,7 @@ fn pictures(manual: &Manual, page: &Page) -> HashMap<usize, Raster> {
 
 // ---- the file ----------------------------------------------------------------
 
+/// The paper's width and height in points for the chosen size and direction.
 fn paper(print: &PrintOptions) -> (f32, f32) {
     let (w, h) = match print.paper.as_str() {
         "Legal" => (612.0, 1008.0),
@@ -1078,6 +1123,7 @@ fn paper(print: &PrintOptions) -> (f32, f32) {
     }
 }
 
+/// Numbers the check boxes of tests so the printed text can refer to them.
 fn number_boxes(list: &[Block], out: &mut HashMap<String, usize>) {
     for block in list {
         match block {
@@ -1094,6 +1140,7 @@ fn number_boxes(list: &[Block], out: &mut HashMap<String, usize>) {
     }
 }
 
+/// Writes one drawing instruction into the PDF page content.
 fn draw(content: &mut Content, op: &Op, high: f32) {
     match op {
         Op::Text { x, y, size, piece, colour, italic } => {

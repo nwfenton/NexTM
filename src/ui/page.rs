@@ -26,15 +26,20 @@ use super::theme::{self, Icon};
 use super::viewer::{self, Hit, PopFrom, Viewer};
 use super::{drawing_action, Action, Jump, Place, MISSING_LINK};
 
+// ---- Sizes and colours of page text ----
+
+/// The colour of page text.
 const INK: Color32 = Color32::from_rgb(18, 18, 18);
 /// The original sets page text at 15 px; its pictures are at 125% scaling and
 /// the window is drawn at 0.8, so that is 18.75 here.
 const SIZE: f32 = 18.75;
+/// Height of one line of page text, before scaling.
 const LINE: f32 = 22.0;
 /// Height of the control marking above a page.
 const MARKING: f32 = 28.0;
 /// How long the bar stays on a line a link jumped to, and its fading end.
 const FLASH: f32 = 2.5;
+/// How long a lit line takes to fade out, in seconds.
 const FADE: f32 = 0.8;
 /// The divider between drawing and text, which carries its four buttons.
 const BAR: f32 = 30.0;
@@ -80,6 +85,9 @@ fn wish_word(w: viewer::Wish) -> &'static str {
     }
 }
 
+// ---- What the page is drawn with ----
+
+/// A list of choices opened from the keyboard is ready for the arrow keys.
 fn viewer_menu_keys(ctx: &egui::Context) {
     // A list of choices opened by keyboard is ready for the arrow keys.
     if ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Space)) {
@@ -87,6 +95,8 @@ fn viewer_menu_keys(ctx: &egui::Context) {
     }
 }
 
+/// What the page view needs from the rest of the program for one frame: the manual, its
+/// path, text size, chosen configuration, search words, and the drawing layout.
 pub struct Env<'a> {
     pub manual: &'a Arc<Manual>,
     pub path: &'a Path,
@@ -113,6 +123,8 @@ struct Open {
     ended: bool,
 }
 
+/// A line lit up after a jump: where it is, when it started, and whether the view has
+/// scrolled to it yet. It fades away.
 struct Flash {
     /// The element id the line starts at, or a block number.
     anchor: String,
@@ -163,6 +175,11 @@ impl Find {
     }
 }
 
+// ---- The state of one open page ----
+
+/// Everything one open page remembers while it is on screen: the built page, scroll place,
+/// the drawing pane and its sheet, find-on-page, answers to troubleshooting questions, and
+/// pictures already loaded.
 pub struct PageState {
     pub page: Arc<Page>,
     pub doc: u32,
@@ -239,6 +256,7 @@ pub struct PageState {
     pub flash_drawn: bool,
 }
 
+/// A PDF or other file shown in the side pane instead of a figure.
 struct FilePane {
     entry: usize,
     /// Opened on the first frame that draws it.
@@ -272,6 +290,7 @@ struct Ctx {
 }
 
 impl PageState {
+    /// Starts the state for a freshly built page.
     pub fn new(page: Page, doc: u32) -> PageState {
         let mut anchors = HashMap::new();
         for (i, b) in page.blocks.iter().enumerate() {
@@ -335,6 +354,7 @@ impl PageState {
         self.reopen();
     }
 
+    /// Locks the troubleshooting walk (a poisoned lock is still usable).
     fn walked(&self) -> MutexGuard<'_, Walk> {
         self.walk.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -415,11 +435,13 @@ impl PageState {
         }
     }
 
+    /// How many branches and gates are open, for tests and the status line.
     #[cfg(test)]
     pub fn open_count(&self) -> (usize, usize) {
         (self.open.branches.len(), self.open.gates.len())
     }
 
+    /// Records an answer to a troubleshooting question, or takes it back when `pick` is none.
     pub fn answer(&mut self, key: &str, pick: Option<Pick>) {
         match pick {
             Some(pick) => self.walked().answer(key, pick),
@@ -428,16 +450,19 @@ impl PageState {
         self.reopen();
     }
 
+    /// True if the page has a parts list (so the spreadsheet button is shown).
     pub fn has_parts(&self) -> bool {
         self.page.blocks.iter().any(|b| matches!(b, Block::Part(_)))
     }
 
+    /// True while something is still loading, so the program keeps redrawing.
     pub fn busy(&self) -> bool {
         self.viewer.busy()
             || self.art.values().any(|a| matches!(a, Art::Loading(_)))
             || self.file.as_ref().is_some_and(|f| f.view.as_ref().is_none_or(|v| v.busy()))
     }
 
+    /// Which sheet of the figure the pane shows.
     #[cfg(test)]
     pub fn shown_sheet(&self) -> usize {
         self.sheet
@@ -455,6 +480,7 @@ impl PageState {
         self.file.as_ref().map(|f| f.entry)
     }
 
+    /// Shows a file (PDF and so on) in the side pane, unless it is already there.
     fn open_file(&mut self, entry: usize) {
         if self.file.as_ref().is_some_and(|f| f.entry == entry) {
             self.reveal_figure();
@@ -471,16 +497,19 @@ impl PageState {
         self.file.is_some() || (self.has_graphics() && self.reached)
     }
 
+    /// The drawing's zoom, position and turn, and its rectangle on screen.
     #[cfg(test)]
     pub fn drawing(&self) -> ((f32, egui::Vec2, u8), Rect) {
         self.viewer.state()
     }
 
+    /// Where links and hot spots were drawn, for tests.
     #[cfg(test)]
     pub fn places(&self) -> &[(Rect, Option<Hit>)] {
         &self.viewer.placed
     }
 
+    /// The callout chosen in the drawing, for tests.
     #[cfg(test)]
     pub fn chosen(&self) -> Option<&str> {
         self.callout.as_deref()
@@ -504,6 +533,9 @@ impl PageState {
         }
     }
 
+    // ---- Find on this page ----
+
+    /// Opens the find bar and puts the cursor in it.
     pub fn open_find(&mut self) {
         self.find.open = true;
         self.find.focus = true;
@@ -529,6 +561,7 @@ impl PageState {
         }
     }
 
+    /// Runs after the find word changes: reveals hidden steps that hold it, recounts, and moves on.
     fn update_find(&mut self) {
         // A word can be in a step the answers have not reached.
         if self.find.word().is_some() && self.guided() {
@@ -539,6 +572,7 @@ impl PageState {
         self.show_hit();
     }
 
+    /// Counts the blocks that contain the find word.
     fn count_hits(&mut self) {
         let mut hits = Vec::new();
         if let Some(word) = self.find.word() {
@@ -568,14 +602,19 @@ impl PageState {
         self.find.shown.clone()
     }
 
+    // ---- Figures and the drawing pane ----
+
+    /// True if any figure on the page has a drawing that could be shown.
     fn has_graphics(&self) -> bool {
         self.page.figures.iter().any(|f| f.sheets.iter().any(|s| s.1.is_some()))
     }
 
+    /// True if this figure has a drawing that could be shown.
     fn has_graphic(&self, figure: usize) -> bool {
         self.page.figures.get(figure).is_some_and(|f| f.sheets.iter().any(|s| s.1.is_some()))
     }
 
+    /// Puts a figure's sheet in the pane (and opens the pane), if it has a drawing.
     fn show_figure(&mut self, figure: usize, sheet: usize) {
         if !self.has_graphic(figure) {
             return;
@@ -838,6 +877,7 @@ impl PageState {
         });
     }
 
+    /// Scrolls to a block and lights its line, opening hidden steps first when needed.
     fn jump_to(&mut self, block: usize) {
         // An id stands just before the step it names.
         let named = self.page.blocks.iter().skip(block).find(|b| !matches!(b, Block::Anchor(_)));
@@ -917,6 +957,7 @@ impl PageState {
         false
     }
 
+    /// The figure and sheet that a package file is drawn on, if it is on this page.
     fn sheet_of(&self, entry: usize) -> Option<(usize, usize)> {
         self.page.figures.iter().enumerate().find_map(|(f, fig)| {
             fig.sheets.iter().position(|s| s.1 == Some(entry)).map(|s| (f, s))
@@ -1062,6 +1103,10 @@ impl PageState {
         }
     }
 
+// ---- Drawing the page ----
+
+    /// Draws the page for one frame: the text, the drawing pane and the divider between them,
+    /// and reports clicks as actions for the rest of the program.
     pub fn show(&mut self, ui: &mut Ui, env: &Env, jump: Jump, actions: &mut Vec<Action>) {
         #[cfg(test)]
         self.link_spots.clear();
@@ -1319,6 +1364,7 @@ impl PageState {
         }
     }
 
+    /// Draws the drawing pane: the shown figure's sheet with its title bar and sheet buttons.
     fn figure_pane(&mut self, ui: &mut Ui, env: &Env, rect: Rect, actions: &mut Vec<Action>) {
         let page = self.page.clone();
         self.figure = self.figure.min(page.figures.len() - 1);
@@ -1390,6 +1436,7 @@ impl PageState {
         }
     }
 
+    /// Draws the find bar above the text (its box, the count, Previous, Next, Close).
     fn find_bar(&mut self, ui: &mut Ui, rect: Rect) {
         ui.painter().rect_filled(rect, 0, theme::MIST);
         let mut changed = false;
@@ -1430,6 +1477,7 @@ impl PageState {
         }
     }
 
+    /// Draws the scrolling text: the control marking, the find bar and all visible blocks.
     fn text(
         &mut self,
         ui: &mut Ui,
@@ -1601,6 +1649,7 @@ impl PageState {
 
     // ---- blocks ------------------------------------------------------------
 
+    /// Draws each block in turn.
     fn blocks(
         &mut self,
         ui: &mut Ui,
@@ -1614,6 +1663,7 @@ impl PageState {
         }
     }
 
+    /// Draws one block, then lights its line if a jump has just brought the reader here.
     fn block(
         &mut self,
         ui: &mut Ui,
@@ -1647,6 +1697,8 @@ impl PageState {
         };
     }
 
+    /// Draws one block, whatever kind it is. This is the big `match` that decides how each
+    /// kind of block looks.
     fn draw_block(
         &mut self,
         ui: &mut Ui,
@@ -1662,7 +1714,9 @@ impl PageState {
         let gap = if at.compact { 5.0 } else { 14.0 } * s;
         let width = ui.available_width();
         match block {
+            // An anchor has no look; it only marks a place for links.
             Block::Anchor(_) => {}
+            // Troubleshooting: gates hold back what follows until the reader's answers open them.
             Block::Gate { result, body, .. } => {
                 if *result {
                     self.result_box(ui, env, body, at, actions);
@@ -1685,6 +1739,7 @@ impl PageState {
                 self.ask(ui, env, a, actions);
                 ui.add_space(gap);
             }
+            // Titles and headings (the page heading, section headings, numbered paragraph titles).
             Block::Title { runs, level, center } => {
                 let style = match level {
                     0 => {
@@ -1743,6 +1798,7 @@ impl PageState {
                 ui.allocate_space(vec2(width, h));
                 ui.add_space(gap);
             }
+            // Ordinary paragraphs, with their numbers or step labels.
             Block::Para { runs, indent, label, center } => {
                 let labelled = *indent == doc::LABEL_COLUMN;
                 let levelled = !labelled && *indent >= doc::LEVELLED;
@@ -1780,6 +1836,7 @@ impl PageState {
                 // A step with only a number is followed closely by its content.
                 ui.add_space(if runs.is_empty() { 2.0 } else { gap });
             }
+            // Rules and the black applicability tags.
             Block::Rule => {
                 let (r, _) = ui.allocate_exact_size(vec2(width, 2.0), Sense::hover());
                 ui.painter().rect_filled(r, 0, INK);
@@ -1803,6 +1860,7 @@ impl PageState {
                 ui.painter().rect_filled(r, 0, INK);
                 ui.add_space(gap);
             }
+            // Boxed notices, then picture rows and plain boxes.
             Block::Alert { kind, icons, body, indent } => {
                 self.alert(ui, env, *kind, icons, body, indent_width(*indent) * s, at, actions);
                 ui.add_space(gap);
@@ -1824,6 +1882,7 @@ impl PageState {
                 ui.allocate_space(r.size());
                 ui.add_space(gap);
             }
+            // Tables, figures and pictures.
             Block::Table(t) => {
                 self.table(ui, env, t, at, actions);
                 ui.add_space(gap);
@@ -1851,6 +1910,7 @@ impl PageState {
                     ui.add_space(gap);
                 }
             }
+            // Parts list lines and tests with answer buttons.
             Block::Part(p) => self.part(ui, env, p, at, actions),
             Block::Test(t) => {
                 let bg = ui.painter().add(Shape::Noop);
@@ -1926,6 +1986,7 @@ impl PageState {
         ui.add(button)
     }
 
+    /// The small UNDO button beside an answered question.
     fn undo_button(ui: &mut Ui, s: f32) -> bool {
         let words = egui::RichText::new("UNDO").font(theme::doc_bold(SIZE * 0.85 * s));
         ui.add(egui::Button::new(words)).on_hover_text("Take this answer back").clicked()
@@ -2108,6 +2169,7 @@ impl PageState {
         ui.allocate_space(r.size());
     }
 
+    /// Draws the tracks of a guided page: the steps done automatically and those left to the reader.
     #[allow(clippy::too_many_arguments)]
     fn tracks(
         &mut self,
@@ -2156,6 +2218,7 @@ impl PageState {
         }
     }
 
+    /// The picture for a package file, loaded once and kept as a texture.
     fn texture(&mut self, ctx: &egui::Context, env: &Env, entry: usize) -> Option<TextureHandle> {
         self.textures
             .entry(entry)
@@ -2174,6 +2237,7 @@ impl PageState {
             .clone()
     }
 
+    /// Draws a warning, caution or note: its border, icons, label and text.
     #[allow(clippy::too_many_arguments)]
     fn alert(
         &mut self,
@@ -2272,6 +2336,7 @@ impl PageState {
         ui.add_space(14.0 * s);
     }
 
+    /// Draws the list of a figure's sheets, or its inline drawings when figures are shown in line.
     fn figure_line(&mut self, ui: &mut Ui, env: &Env, f: usize, actions: &mut Vec<Action>) {
         let page = self.page.clone();
         let Some(fig) = page.figures.get(f) else { return };
@@ -2627,6 +2692,7 @@ impl PageState {
             .unwrap_or_default()
     }
 
+    /// A parts list line, laid out in columns as the original does on a wide window.
     fn part_row(&mut self, ui: &mut Ui, env: &Env, p: &Part, at: Ctx, actions: &mut Vec<Action>) {
         let s = env.scale;
         let width = ui.available_width();
@@ -2704,6 +2770,7 @@ impl PageState {
         ui.add_space(if at.compact { 2.0 } else { 5.0 });
     }
 
+    /// A parts list entry on a narrow window: stacked as a card.
     fn part_card(&mut self, ui: &mut Ui, env: &Env, p: &Part, at: Ctx, actions: &mut Vec<Action>) {
         let s = env.scale;
         let width = ui.available_width();
@@ -2757,6 +2824,7 @@ impl PageState {
         ui.add_space(if at.compact { 2.0 } else { 6.0 });
     }
 
+    /// Draws a table, working out column widths and joining cells across rows and columns.
     fn table(&mut self, ui: &mut Ui, env: &Env, t: &Table, at: Ctx, actions: &mut Vec<Action>) {
         let s = env.scale;
         let n = t.cols.len().max(1);
@@ -2902,6 +2970,7 @@ impl PageState {
 
     // ---- text --------------------------------------------------------------
 
+    /// Follows a link: shows a figure, goes to a line, opens another page or file, or a web address.
     fn follow(&mut self, env: &Env, link: &Link, new_tab: bool, actions: &mut Vec<Action>) {
         match link {
             Link::Figure(f) => self.show_figure(*f, 0),
@@ -2965,6 +3034,7 @@ impl PageState {
         }
     }
 
+    /// Draws a paragraph of runs with links, highlights, wrapping and clicks.
     fn rich(
         &mut self,
         ui: &mut Ui,
@@ -3211,6 +3281,9 @@ impl PageState {
     }
 }
 
+// ---- Helpers that need no page state ----
+
+/// How a paragraph is set: type size, bold, centred.
 #[derive(Clone, Copy)]
 struct TextSpec {
     size: f32,
@@ -3246,6 +3319,7 @@ fn watermark(ui: &Ui, rect: Rect, text: &str) {
     ui.painter().add(shape);
 }
 
+/// The small triangle that marks the line a link jumped to.
 fn marker(ui: &Ui, at: Pos2) {
     ui.painter().add(Shape::convex_polygon(
         vec![at + vec2(-4.0, -7.0), at + vec2(6.0, 0.0), at + vec2(-4.0, 7.0)],
@@ -3344,6 +3418,7 @@ fn clip_x(points: &[Pos2], min: f32, max: f32) -> Vec<Pos2> {
     out
 }
 
+/// Records, for each element id, the block it comes before.
 fn collect_anchors(b: &Block, top: usize, out: &mut HashMap<String, usize>) {
     match b {
         Block::Anchor(id) => {
@@ -3415,6 +3490,7 @@ fn matches_in(page: &Page, b: &Block, folded: bool, word: &str) -> usize {
     }
 }
 
+/// The plain text of a block, for find-on-page and counting hits.
 fn block_text(page: &Page, b: &Block) -> String {
     let join = |v: &[Block]| v.iter().map(|b| block_text(page, b)).collect::<Vec<_>>().join(" ");
     match b {

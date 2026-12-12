@@ -7,6 +7,7 @@ use crate::xml;
 /// The dataset whose contents list the original never adds entries to.
 const NO_FOLD_OUTS: &str = "BOOK A&P";
 
+/// One entry of the contents tree: its title, its document, its children and applicability.
 #[derive(Debug, Clone, Default)]
 pub struct TocNode {
     pub title: String,
@@ -22,6 +23,7 @@ pub struct TocNode {
     pub restart: bool,
 }
 
+/// One configuration choice: its label, the applicability tokens it stands for, and choices under it.
 #[derive(Debug, Clone)]
 pub struct Config {
     pub label: String,
@@ -29,6 +31,7 @@ pub struct Config {
     pub groups: Vec<ConfigGroup>,
 }
 
+/// A group of choices (one only, or several) with its heading.
 #[derive(Debug, Clone)]
 pub struct ConfigGroup {
     pub name: String,
@@ -36,6 +39,7 @@ pub struct ConfigGroup {
     pub items: Vec<Config>,
 }
 
+/// The manual's description file as read: ids, dates, cover, contents tree and configuration groups.
 #[derive(Debug, Clone, Default)]
 pub struct Dataset {
     pub id: String,
@@ -50,6 +54,7 @@ pub struct Dataset {
     pub configs: Vec<ConfigGroup>,
 }
 
+/// Reads a configuration group with all its choices (nested groups included).
 fn config_group(e: &xml::Elem) -> ConfigGroup {
     let mut items = Vec::new();
     let mut stack = vec![e];
@@ -92,6 +97,7 @@ pub fn config_labels(groups: &[ConfigGroup], out: &mut Vec<(String, String)>) {
 }
 
 impl Dataset {
+    /// Loads the dataset file of a package and its table of contents.
     pub fn load(pkg: &Package) -> Result<Dataset, String> {
         let ds_index = pkg
             .entries
@@ -144,6 +150,7 @@ impl Dataset {
         Ok(ds)
     }
 
+    /// Adds a contents entry (and its children), resolving the document it points at.
     fn add_toc(&mut self, pkg: &Package, base: &str, e: &xml::Elem, parent: Option<usize>) -> usize {
         let index = self.toc.len();
         let path = e.attr("filename").filter(|f| !f.is_empty()).and_then(|f| {
@@ -243,6 +250,7 @@ impl Category {
         Category::Supporting,
         Category::Other,
     ];
+    /// The name the search limits and the contents show for this kind of page.
     pub fn label(self) -> &'static str {
         match self {
             Category::General => "General info",
@@ -256,9 +264,11 @@ impl Category {
             Category::Other => "Front matter & other",
         }
     }
+    /// The kind of page with this number.
     pub fn from_index(i: u8) -> Category {
         Category::ALL[(i as usize).min(8)]
     }
+    /// Guesses the kind of a page from the name of its root element.
     pub fn of_root(root: &str) -> Category {
         let r = root.to_ascii_lowercase();
         let has = |s: &str| r.contains(s);

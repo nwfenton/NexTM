@@ -17,6 +17,9 @@ use super::keys::{self, Pane};
 use super::theme::{self, Icon};
 use super::{Action, Jump, Place};
 
+// ---- Pictures in a pane ----
+
+/// Converts a decoded image into the form egui turns into a texture.
 fn color_image(img: &image::RgbaImage) -> ColorImage {
     ColorImage::from_rgba_unmultiplied(
         [img.width() as usize, img.height() as usize],
@@ -24,13 +27,16 @@ fn color_image(img: &image::RgbaImage) -> ColorImage {
     )
 }
 
+/// The two mouse tools on a drawing: drag a zoom box, or drag to pan.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tool {
     Box,
     Pan,
 }
 
+/// Words found inside a drawing, with their places, so searches can light them.
 pub type Words = Vec<(String, [f32; 4])>;
+/// What loading a picture in the background gives back: the picture, its words and its hot spots.
 type Loaded = Result<(Arc<Picture>, Words, Vec<Spot>), String>;
 
 /// What was clicked on a drawing.
@@ -50,6 +56,7 @@ pub struct Area {
 }
 
 impl Area {
+    /// True if this area is the one the page asked for (by id or by callout number).
     fn is(&self, chosen: Option<&str>) -> bool {
         chosen.is_some_and(|c| {
             self.spot.id == c
@@ -57,14 +64,17 @@ impl Area {
         })
     }
 
+    /// True if clicking it does something.
     fn clickable(&self) -> bool {
         !self.spot.links.is_empty() || !self.callouts.is_empty()
     }
 
+    /// The links the area carries, as (label, target) pairs.
     pub fn links(&self) -> Vec<(String, String)> {
         self.spot.links.clone()
     }
 
+    /// What a click on the area means: a callout, or the one link it has.
     pub fn hit(&self) -> Option<Hit> {
         match (self.callouts.first(), self.spot.links.as_slice()) {
             (Some(c), _) => Some(Hit::Callout(c.clone())),
@@ -119,6 +129,7 @@ fn turned(p: [f32; 2], turns: u8) -> [f32; 2] {
     }
 }
 
+/// Turns a position in the picture (0 to 1) into a screen position, allowing for turns.
 fn on_screen(p: [f32; 2], image: Rect, turns: u8) -> egui::Pos2 {
     let p = turned(p, turns);
     image.min + vec2(p[0], p[1]) * image.size()
@@ -137,6 +148,7 @@ pub fn under(areas: &[Area], image: Rect, turns: u8, at: egui::Pos2) -> Option<u
         .min_by(|&a, &b| size(&areas[a]).total_cmp(&size(&areas[b])))
 }
 
+/// Paints the clickable areas of a drawing over it, with the colours for plain, hovered and chosen.
 pub fn paint_areas(
     painter: &egui::Painter,
     image: Rect,
@@ -183,11 +195,13 @@ pub struct Menu {
 }
 
 impl Menu {
+    /// A pop-up list of links, for an area that carries several.
     pub fn new(at: egui::Pos2, links: Vec<(String, String)>) -> Menu {
         Menu { at, links, new: true }
     }
 }
 
+/// Shows the pop-up list and returns the link chosen, if any.
 pub fn choose(ctx: &egui::Context, menu: &mut Option<Menu>) -> Option<Hit> {
     let Menu { at, links, new } = menu.as_mut()?;
     let opened = std::mem::take(new);
@@ -198,6 +212,7 @@ pub fn choose(ctx: &egui::Context, menu: &mut Option<Menu>) -> Option<Hit> {
         .constrain(true)
         .show(ctx, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
+                theme::compact_menu(ui);
                 // An item can be on dozens of sheets: the list then scrolls.
                 let room = (ui.ctx().content_rect().height() * 0.5).max(120.0);
                 egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
@@ -237,6 +252,7 @@ pub fn within(ctx: &egui::Context, want: f32, w: f32, h: f32) -> f32 {
     want.min(side).min(side * w / h.max(1.0))
 }
 
+/// A pane that shows one picture: loading it in the background, zoom, pan, turn, tools and clicks.
 pub struct Viewer {
     entry: Option<usize>,
     loading: Option<Receiver<Loaded>>,
@@ -269,6 +285,7 @@ pub struct Viewer {
 }
 
 impl Default for Viewer {
+    /// A viewer with nothing loaded.
     fn default() -> Self {
         Viewer {
             entry: None,
@@ -298,10 +315,12 @@ impl Default for Viewer {
 }
 
 impl Viewer {
+    /// True while the picture is loading or drawing, so the program keeps redrawing.
     pub fn busy(&self) -> bool {
         self.loading.is_some() || self.rendering.is_some()
     }
 
+    /// Shows another entry of the package (starts loading it unless it is already shown).
     pub fn show_entry(&mut self, ctx: &egui::Context, manual: &Arc<Manual>, entry: Option<usize>) {
         if self.entry == entry && (self.picture.is_some() || self.loading.is_some()) {
             return;
@@ -335,6 +354,7 @@ impl Viewer {
         ((self.zoom, self.pan, self.turns), self.shown_at)
     }
 
+    /// Back to the fitted view.
     pub fn reset(&mut self) {
         self.zoom = 1.0;
         self.pan = Vec2::ZERO;
@@ -391,11 +411,13 @@ impl Viewer {
         self.zoom_to((self.zoom * ZOOM_STEP).min(MAX_ZOOM));
     }
 
+    /// One zoom step out, stopping at the smallest zoom.
     fn zoom_out(&mut self) {
         let new = self.zoom / ZOOM_STEP;
         self.zoom_to(if new < MIN_ZOOM + 0.01 { MIN_ZOOM } else { new });
     }
 
+    /// Turns the picture a quarter turn clockwise and fits it again.
     fn rotate(&mut self) {
         self.turns = (self.turns + 1) % 4;
         self.reset();
@@ -448,6 +470,7 @@ impl Viewer {
         }
     }
 
+    /// Checks whether the background load has finished and takes the result.
     fn poll(&mut self, ctx: &egui::Context) {
         if let Some(rx) = &self.loading {
             if let Ok(result) = rx.try_recv() {
@@ -530,6 +553,7 @@ impl Viewer {
             self.reset();
         }
         response.context_menu(|ui| {
+            theme::compact_menu(ui);
             if ui.button("Reset").clicked() {
                 self.turns = 0;
                 self.reset();
@@ -765,6 +789,7 @@ pub fn sheet_control(
     before != *sheet
 }
 
+/// A drawing taken out of the page into a window of its own.
 pub struct Popout {
     number: u64,
     manual: PathBuf,
@@ -778,6 +803,7 @@ pub struct Popout {
 }
 
 impl Popout {
+    /// Opens a window for a picture, remembering the page it came from so sheets can be turned.
     pub fn new(
         number: u64,
         manual: PathBuf,
@@ -950,6 +976,7 @@ pub fn open_outside(manual: &Manual, entry: usize) -> Result<(), String> {
     open::that_detached(file).map_err(|e| e.to_string())
 }
 
+/// A PDF in a pane: opened in the background, then drawn page by page.
 pub struct PdfView {
     manual: Arc<Manual>,
     entry: usize,
@@ -964,6 +991,7 @@ pub struct PdfView {
 }
 
 impl PdfView {
+    /// Starts opening a PDF.
     pub fn open(ctx: &egui::Context, manual: &Arc<Manual>, entry: usize) -> PdfView {
         let (tx, rx) = channel();
         let kept = manual.clone();
@@ -992,10 +1020,12 @@ impl PdfView {
         }
     }
 
+    /// True while it is opening or drawing.
     pub fn busy(&self) -> bool {
         self.loading.is_some() || self.rendering.is_some()
     }
 
+    /// Draws the PDF with its tools and scrolling.
     pub fn ui(&mut self, ui: &mut Ui, pane: Pane) {
         if let Some(rx) = &self.loading {
             if let Ok(r) = rx.try_recv() {
@@ -1117,6 +1147,7 @@ impl PdfView {
 
 // ---- video ------------------------------------------------------------------
 
+/// A video in a pane: opened in the background, then played with its controls.
 pub struct VideoView {
     loading: Option<Receiver<Result<Player, String>>>,
     player: Option<Player>,
@@ -1127,6 +1158,7 @@ pub struct VideoView {
 }
 
 impl VideoView {
+    /// Starts opening a video.
     pub fn open(ctx: &egui::Context, manual: &Arc<Manual>, entry: usize) -> VideoView {
         let (tx, rx) = channel();
         let m = manual.clone();
@@ -1146,6 +1178,7 @@ impl VideoView {
         }
     }
 
+    /// True while it is opening.
     pub fn busy(&self) -> bool {
         self.loading.is_some()
     }
@@ -1155,6 +1188,7 @@ impl VideoView {
         open_outside(&self.manual, self.entry)
     }
 
+    /// Draws the video and its controls.
     pub fn ui(&mut self, ui: &mut Ui) {
         if let Some(rx) = &self.loading {
             if let Ok(r) = rx.try_recv() {

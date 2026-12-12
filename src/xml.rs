@@ -4,12 +4,16 @@
 
 use std::collections::HashMap;
 
+// ---- The tree a page is read into ----
+
+/// One piece of content inside an element: a nested element or a run of text.
 #[derive(Debug, Clone)]
 pub enum Node {
     Elem(Elem),
     Text(String),
 }
 
+/// An element: its tag name, its attributes in the order written, and what it holds.
 #[derive(Debug, Clone, Default)]
 pub struct Elem {
     pub name: String,
@@ -18,15 +22,18 @@ pub struct Elem {
 }
 
 impl Elem {
+    /// The value of the attribute with this name, if the element has one.
     pub fn attr(&self, name: &str) -> Option<&str> {
         self.attrs.iter().find(|a| a.0 == name).map(|a| a.1.as_str())
     }
+    /// The child elements only (text between them is skipped), in order.
     pub fn elements(&self) -> impl Iterator<Item = &Elem> {
         self.children.iter().filter_map(|n| match n {
             Node::Elem(e) => Some(e),
             Node::Text(_) => None,
         })
     }
+    /// The first child element with this name.
     pub fn child(&self, name: &str) -> Option<&Elem> {
         self.elements().find(|e| e.name == name)
     }
@@ -40,6 +47,7 @@ impl Elem {
         self.collect_text(&mut s);
         s.split_whitespace().collect::<Vec<_>>().join(" ")
     }
+    /// Adds all the text below this element, children included, to `out`.
     fn collect_text(&self, out: &mut String) {
         for c in &self.children {
             match c {
@@ -51,6 +59,7 @@ impl Elem {
             }
         }
     }
+    /// True if the element itself (not only its children) holds some non-blank text.
     pub fn has_direct_text(&self) -> bool {
         self.children
             .iter()
@@ -70,6 +79,9 @@ impl Elem {
     }
 }
 
+// ---- Reading the bytes of a file ----
+
+/// What a read produces: the root element, and the picture names the page declares.
 pub struct Doc {
     pub root: Elem,
     /// External entities (graphic names) to the file path they point at.
@@ -106,7 +118,9 @@ pub fn decode(bytes: &[u8]) -> String {
     }
 }
 
+/// The character that byte `b` stands for in Windows-1252, which older manuals use.
 fn cp1252(b: u8) -> char {
+    // Windows-1252 differs from Latin-1 only in 0x80 to 0x9F; these are those 32 characters.
     const HIGH: [char; 32] = [
         '€', ' ', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', ' ', 'Ž', ' ', ' ', '‘',
         '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', ' ', 'ž', 'Ÿ',
@@ -118,6 +132,9 @@ fn cp1252(b: u8) -> char {
     }
 }
 
+// ---- Entities (`&name;`) ----
+
+/// The text for a built-in entity name such as `amp` or `deg`; `None` if it is not known.
 fn named_entity(name: &str) -> Option<&'static str> {
     Some(match name {
         "amp" => "&",
@@ -181,6 +198,9 @@ fn named_entity(name: &str) -> Option<&'static str> {
     })
 }
 
+/// Writes `s` to `out` with every `&...;` replaced: numbers, built-in names, then the
+/// page's own text entities (which may use each other, up to a few levels deep). Unknown
+/// names are kept as written.
 fn unescape(s: &str, texts: &HashMap<String, String>, out: &mut String, depth: u8) {
     let mut rest = s;
     while let Some(amp) = rest.find('&') {
@@ -215,6 +235,10 @@ fn unescape(s: &str, texts: &HashMap<String, String>, out: &mut String, depth: u
     out.push_str(rest);
 }
 
+// ---- The DTD (declarations at the top of a page) ----
+
+/// What a page's `<!DOCTYPE ...>` declares: files an entity names, text entities, and
+/// parameter entities (`%name;`) that pull in further declaration files.
 #[derive(Default, Clone)]
 struct Dtd {
     external: HashMap<String, String>,
@@ -222,6 +246,7 @@ struct Dtd {
     params: HashMap<String, String>,
 }
 
+/// Splits a quoted string off the front of `s`: returns (the text inside, the rest).
 fn quoted(s: &str) -> Option<(&str, &str)> {
     let s = s.trim_start();
     let q = s.chars().next()?;
@@ -233,6 +258,8 @@ fn quoted(s: &str) -> Option<(&str, &str)> {
 }
 
 impl Dtd {
+    /// Reads declarations from `src`, following `%name;` includes through `load`.
+    /// `depth` stops runaway includes.
     fn read(&mut self, src: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>, depth: u8) {
         let mut i = 0;
         let b = src.as_bytes();
@@ -283,6 +310,7 @@ impl Dtd {
         }
     }
 
+    /// Records one `<!ENTITY ...>` declaration: a file (SYSTEM/PUBLIC), or a text value.
     fn declare(&mut self, decl: &str) {
         let mut d = decl.trim_start();
         let param = d.starts_with('%');
@@ -311,6 +339,9 @@ impl Dtd {
 }
 
 /// Parse `src`. `load` fetches included entity files by the path written in the DTD.
+
+// ---- The parser ----
+
 pub fn parse(src: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Doc {
     parse_inner(src, load, Dtd::default(), 0)
 }
@@ -373,12 +404,15 @@ fn text_nodes(
     nodes
 }
 
+/// The parser proper. Walks the text once, keeping a stack of the elements still open.
+/// It never fails: damaged input gives as much of a tree as can be read.
 fn parse_inner(src: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>, base: Dtd, depth: u8) -> Doc {
     let mut dtd = base;
     let mut stack: Vec<Elem> = vec![Elem::default()];
     let b = src.as_bytes();
     let mut i = 0;
     while i < b.len() {
+        // Text between tags: added to the open element with entities expanded.
         if b[i] != b'<' {
             let end = src[i..].find('<').map(|e| i + e).unwrap_or(b.len());
             if stack.len() > 1 {
@@ -393,14 +427,17 @@ fn parse_inner(src: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>, base: Dtd, dep
             continue;
         }
         let rest = &src[i..];
+        // A comment: skipped.
         if rest.starts_with("<!--") {
             i += rest[4..].find("-->").map(|e| e + 7).unwrap_or(rest.len());
+        // A CDATA section: kept as plain text.
         } else if rest.starts_with("<![CDATA[") {
             let end = rest[9..].find("]]>").unwrap_or(rest.len() - 9);
             if let Some(top) = stack.last_mut() {
                 push_text(top, rest[9..9 + end].to_string());
             }
             i += 9 + end + 3;
+        // The DOCTYPE: skipped, but its inner declarations are read for entities.
         } else if rest.starts_with("<!DOCTYPE") {
             // Skip to the matching '>' keeping the internal subset.
             let bytes = rest.as_bytes();
@@ -434,10 +471,13 @@ fn parse_inner(src: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>, base: Dtd, dep
                 dtd.read(&rest[sub_start..sub_end], load, 0);
             }
             i += j + 1;
+        // A processing instruction (`<?...?>`): skipped.
         } else if rest.starts_with("<?") {
             i += rest.find("?>").map(|e| e + 2).unwrap_or(rest.len());
+        // Any other `<!...>` declaration: skipped.
         } else if rest.starts_with("<!") {
             i += rest.find('>').map(|e| e + 1).unwrap_or(rest.len());
+        // An end tag: closes the matching open element (and any left open inside it).
         } else if rest.starts_with("</") {
             let end = rest.find('>').unwrap_or(rest.len() - 1);
             let name = rest[2..end].trim();
@@ -536,11 +576,13 @@ fn parse_inner(src: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>, base: Dtd, dep
             i += 1;
         }
     }
+    // Anything still open at the end of the file is closed.
     while stack.len() > 1 {
         let e = stack.pop().unwrap();
         stack.last_mut().unwrap().children.push(Node::Elem(e));
     }
     let top = stack.pop().unwrap();
+    // The first element is the root.
     let root = top
         .children
         .into_iter()
@@ -552,6 +594,7 @@ fn parse_inner(src: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>, base: Dtd, dep
     Doc { root, entities: dtd.external }
 }
 
+/// Adds text to an element, joining it to the text just before so there is one run.
 fn push_text(elem: &mut Elem, text: String) {
     if let Some(Node::Text(t)) = elem.children.last_mut() {
         t.push_str(&text);

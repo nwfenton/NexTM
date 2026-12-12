@@ -6,9 +6,14 @@ use resvg::tiny_skia::{
     Color, FillRule, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke, StrokeDash, Transform,
 };
 
+// ---- What a drawing is made of ----
+
+/// A point: x and y in drawing units.
 type P = (f32, f32);
+/// A colour as red, green and blue bytes.
 type Rgb = [u8; 3];
 
+/// One step of an outline: move, straight line, or a cubic curve (arcs are turned into curves).
 #[derive(Debug, Clone, Copy)]
 pub enum Seg {
     Move(P),
@@ -17,6 +22,7 @@ pub enum Seg {
     Close,
 }
 
+/// A filled and/or stroked outline, with its colours, line width and dash style.
 #[derive(Debug, Clone)]
 pub struct Shape {
     pub path: Vec<Seg>,
@@ -25,6 +31,7 @@ pub struct Shape {
     pub stroke: Option<(Rgb, f32, u8)>,
 }
 
+/// A piece of text with its place, size, direction and colour.
 #[derive(Debug, Clone)]
 pub struct Text {
     pub text: String,
@@ -39,12 +46,14 @@ pub struct Text {
     pub width: Option<f32>,
 }
 
+/// One thing to draw.
 #[derive(Debug, Clone)]
 pub enum Item {
     Shape(Shape),
     Text(Text),
 }
 
+/// A read drawing: the extent it covers, its background and its items, in drawing order.
 #[derive(Debug, Clone)]
 pub struct Drawing {
     /// First and second corner of the drawing extent.
@@ -53,6 +62,9 @@ pub struct Drawing {
     pub items: Vec<Item>,
 }
 
+// ---- Reading the file ----
+
+/// How the file stores real numbers (fixed or floating point, 32 or 64 bits).
 #[derive(Clone, Copy)]
 enum Real {
     Fixed32,
@@ -61,6 +73,8 @@ enum Real {
     Float64,
 }
 
+/// The settings that elements change as the file is read: number sizes, colours, line and
+/// text styles, and the coordinate type.
 struct State {
     int_bits: u8,
     real: Real,
@@ -93,15 +107,18 @@ struct State {
     valign: u8,
 }
 
+/// A cursor over the arguments of one element, reading numbers in the file's formats.
 struct Args<'a> {
     data: &'a [u8],
     at: usize,
 }
 
 impl<'a> Args<'a> {
+    /// How many bytes remain.
     fn left(&self) -> usize {
         self.data.len().saturating_sub(self.at)
     }
+    /// Reads an unsigned whole number of `bits` bits.
     fn uint(&mut self, bits: u8) -> u32 {
         let n = (bits / 8).clamp(1, 4) as usize;
         let mut v = 0u32;
@@ -111,14 +128,17 @@ impl<'a> Args<'a> {
         }
         v
     }
+    /// Reads a signed whole number of `bits` bits.
     fn int(&mut self, bits: u8) -> i32 {
         let v = self.uint(bits);
         let b = (bits / 8).clamp(1, 4) as u32 * 8;
         ((v << (32 - b)) as i32) >> (32 - b)
     }
+    /// Reads an enumeration value (a 16-bit number).
     fn en(&mut self) -> u16 {
         self.uint(16) as u16
     }
+    /// Reads a real number in the format the file declared.
     fn real(&mut self, kind: Real) -> f32 {
         match kind {
             Real::Fixed32 => {
@@ -139,6 +159,7 @@ impl<'a> Args<'a> {
             }
         }
     }
+    /// Reads a string (a length byte, then the characters; longer ones continue in pieces).
     fn string(&mut self) -> String {
         let mut n = self.uint(8) as usize;
         let mut bytes = Vec::new();
@@ -166,6 +187,7 @@ impl<'a> Args<'a> {
 }
 
 impl State {
+    /// Reads one coordinate.
     fn vdc(&self, a: &mut Args) -> f32 {
         if self.vdc_real {
             a.real(self.vdc_real_kind)
@@ -173,11 +195,13 @@ impl State {
             a.int(self.vdc_int_bits) as f32
         }
     }
+    /// Reads one point.
     fn point(&self, a: &mut Args) -> P {
         let x = self.vdc(a);
         let y = self.vdc(a);
         (x, y)
     }
+    /// Reads a list of points to the end of the arguments.
     fn points(&self, a: &mut Args) -> Vec<P> {
         let size = if self.vdc_real {
             match self.vdc_real_kind {
@@ -190,6 +214,7 @@ impl State {
         let n = a.left() / size.max(2);
         (0..n).map(|_| self.point(a)).collect()
     }
+    /// Scales one colour value to 0 to 255 using the file's declared range.
     fn component(&self, v: u32, i: usize) -> u8 {
         let (lo, hi) = (self.colour_min[i], self.colour_max[i]);
         if hi > lo {
@@ -198,6 +223,7 @@ impl State {
             v.min(255) as u8
         }
     }
+    /// Reads a colour given directly as red, green, blue.
     fn direct(&self, a: &mut Args) -> Rgb {
         let mut c = [0u8; 3];
         for (i, out) in c.iter_mut().enumerate() {
@@ -206,6 +232,7 @@ impl State {
         }
         c
     }
+    /// Reads a colour, direct or as an entry of the colour table.
     fn colour(&self, a: &mut Args) -> Rgb {
         if self.direct_colour {
             self.direct(a)
@@ -214,6 +241,7 @@ impl State {
             self.table.get(i).copied().unwrap_or([0, 0, 0])
         }
     }
+    /// Reads a line width, absolute or as a multiple of the usual one.
     fn width(&self, a: &mut Args, mode: u16) -> f32 {
         match mode {
             0 => self.vdc(a),
@@ -222,6 +250,7 @@ impl State {
             _ => -1.0 * a.real(self.real).abs().max(0.001),
         }
     }
+    /// The colour, width and dash style that lines are drawn with now.
     fn stroke(&self) -> (Rgb, f32, u8) {
         (self.line_colour.unwrap_or([0, 0, 0]), self.line_width, self.line_type)
     }
@@ -243,6 +272,9 @@ impl State {
     }
 }
 
+// ---- Shapes: lines and arcs ----
+
+/// Turns points into straight line steps.
 fn line_path(points: &[P]) -> Vec<Seg> {
     points
         .iter()
@@ -252,6 +284,7 @@ fn line_path(points: &[P]) -> Vec<Seg> {
 }
 
 /// Bezier path along `c + cos t * u + sin t * w` for t in [t0, t0 + sweep].
+/// An elliptical arc: centre `c`, two conjugate radii `u` and `w`, starting at angle `t0`, turning `sweep`.
 fn arc_path(c: P, u: P, w: P, t0: f32, sweep: f32) -> Vec<Seg> {
     let pieces = (sweep.abs() / std::f32::consts::FRAC_PI_2).ceil().max(1.0) as usize;
     let step = sweep / pieces as f32;
@@ -278,6 +311,7 @@ fn arc_path(c: P, u: P, w: P, t0: f32, sweep: f32) -> Vec<Seg> {
 }
 
 /// Positive sweep from t0 to t1.
+/// The angle to turn through from `t0` to `t1`.
 fn sweep_between(t0: f32, t1: f32) -> f32 {
     let tau = std::f32::consts::TAU;
     let s = (t1 - t0).rem_euclid(tau);
@@ -289,6 +323,7 @@ fn sweep_between(t0: f32, t1: f32) -> f32 {
 }
 
 /// Parameter of direction `v` on the ellipse with conjugate radii u, w.
+/// The angle of point `v` on the ellipse given by the radii `u` and `w`.
 fn param_of(u: P, w: P, v: P) -> f32 {
     let det = u.0 * w.1 - u.1 * w.0;
     if det.abs() < 1e-9 {
@@ -299,6 +334,7 @@ fn param_of(u: P, w: P, v: P) -> f32 {
     s.atan2(c)
 }
 
+/// The circle through three points: its centre and radius, or none if they are in a line.
 fn circle_through(a: P, b: P, c: P) -> Option<(P, f32)> {
     let d = 2.0 * (a.0 * (b.1 - c.1) + b.0 * (c.1 - a.1) + c.0 * (a.1 - b.1));
     if d.abs() < 1e-6 {
@@ -311,6 +347,7 @@ fn circle_through(a: P, b: P, c: P) -> Option<(P, f32)> {
     Some(((x, y), r))
 }
 
+/// Closes an arc as a pie slice (through the centre) or a chord, as the element asks.
 fn close_arc(mut path: Vec<Seg>, centre: P, close_type: u16) -> Vec<Seg> {
     // 0 = pie (through the centre), 1 = chord.
     if close_type == 0 {
@@ -320,6 +357,8 @@ fn close_arc(mut path: Vec<Seg>, centre: P, close_type: u16) -> Vec<Seg> {
     path
 }
 
+/// Reads a whole file. Each element is a class, an id and arguments; the match below
+/// handles each kind the manuals use, and ignores the rest.
 pub fn parse(data: &[u8]) -> Result<Drawing, String> {
     let mut st = State {
         int_bits: 16,
@@ -364,6 +403,7 @@ pub fn parse(data: &[u8]) -> Result<Drawing, String> {
     let mut seen_begin = false;
     let mut long = Vec::new();
     let mut data = std::borrow::Cow::Borrowed(data);
+    // One element at a time: its 16-bit header gives the class, the id and the argument length.
     while i + 2 <= data.len() {
         let mut defaults = None;
         let word = u16::from_be_bytes([data[i], data[i + 1]]);
@@ -706,6 +746,8 @@ pub fn parse(data: &[u8]) -> Result<Drawing, String> {
     Ok(dr)
 }
 
+// ---- Drawing the result ----
+
 impl Drawing {
     /// Natural size in points, longest side 1000.
     pub fn size(&self) -> (f32, f32) {
@@ -715,6 +757,7 @@ impl Drawing {
         ((w * k).max(1.0), (h * k).max(1.0))
     }
 
+    /// Returns a function that maps drawing coordinates to pixels for a picture `w` by `h`.
     fn mapper(&self, w: f32, h: f32) -> impl Fn(P) -> P + '_ {
         let [x1, y1, x2, y2] = self.extent;
         let dx = if x2 == x1 { 1.0 } else { x2 - x1 };
@@ -750,6 +793,7 @@ impl Drawing {
             .collect()
     }
 
+    /// Draws the drawing into a bitmap of the given size, using `font` for text.
     pub fn render(&self, width: u32, height: u32, font: &FontArc) -> Option<Pixmap> {
         let mut pix = Pixmap::new(width.max(1), height.max(1))?;
         let b = self.background;
@@ -833,6 +877,7 @@ impl Drawing {
     }
 }
 
+/// Where a piece of text sits: its origin, baseline and up directions.
 struct TextLayout {
     origin: P,
     base: P,
@@ -853,6 +898,7 @@ impl TextLayout {
     }
 }
 
+/// A unit-length copy of a direction, or `fallback` if it has no length.
 fn unit_vec(v: P, fallback: P) -> P {
     let n = (v.0 * v.0 + v.1 * v.1).sqrt();
     if n < 1e-9 {
@@ -862,6 +908,7 @@ fn unit_vec(v: P, fallback: P) -> P {
     }
 }
 
+/// Works out where text sits for its size, alignment and direction.
 fn layout(t: &Text, font: &FontArc) -> TextLayout {
     let upem = font.units_per_em().unwrap_or(1000.0);
     // CGM character height is the height of a capital letter.
@@ -898,6 +945,7 @@ fn layout(t: &Text, font: &FontArc) -> TextLayout {
     }
 }
 
+/// Draws text by filling the letter outlines of the font.
 fn draw_text(pix: &mut Pixmap, t: &Text, font: &FontArc, map: &impl Fn(P) -> P, paint: Paint) {
     let g = layout(t, font);
     let mut pen = 0.0;

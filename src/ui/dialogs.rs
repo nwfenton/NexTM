@@ -16,8 +16,11 @@ use crate::store::{Note, PrintOptions, APP_SIZES, PAPER_SIZES, SIZE_NAMES, TEXT_
 use super::keys::{self, Pane};
 use super::App;
 
+/// The dialog boxes. Only one is open at a time; `show` draws it and acts on the buttons.
 pub enum Dialog {
     Help,
+    /// The full user manual; `jump` is a chapter to scroll to on the next frame.
+    Manual { jump: Option<usize> },
     Configuration { manual: PathBuf, selected: HashSet<String> },
     Note { index: Option<usize>, note: Box<Note> },
     RemoveManual(PathBuf),
@@ -157,6 +160,7 @@ pub enum Want {
 }
 
 impl Dialog {
+    /// A configuration dialog starting from the choice now in force.
     pub fn configuration(app: &App, manual: PathBuf) -> Dialog {
         let selected = app.active_config(&manual).unwrap_or_default();
         Dialog::Configuration { manual, selected }
@@ -183,10 +187,12 @@ impl Dialog {
         Dialog::Properties { rows, checking: Some(rx), path }
     }
 
+    /// A dialog for a new note on the current page.
     pub fn new_note(app: &App) -> Option<Dialog> {
         Some(Dialog::Note { index: None, note: Box::new(app.blank_note()?) })
     }
 
+    /// A dialog to edit note number `index`.
     pub fn edit_note(app: &App, index: usize) -> Option<Dialog> {
         let note = Box::new(app.store.notes.get(index)?.clone());
         Some(Dialog::Note { index: Some(index), note })
@@ -305,6 +311,7 @@ pub fn pick_workspace(app: &mut App, all_users: bool) {
     }
 }
 
+/// Keeps NexTM's data in a folder chosen by the person, remembering the choice in a pointer file.
 fn use_workspace(app: &mut App, folder: &Path, all_users: bool) {
     let pointer = crate::store::pointer_file(all_users);
     let written = pointer
@@ -351,6 +358,8 @@ pub fn pick_manual(app: &mut App, ctx: &egui::Context) {
     }
 }
 
+/// Draws the configuration choices: radio buttons for single groups, check boxes for the rest,
+/// with the choices under a chosen one shown beneath it.
 fn config_groups(ui: &mut egui::Ui, groups: &[ConfigGroup], selected: &mut HashSet<String>, id: usize) {
     for (gi, g) in groups.iter().enumerate() {
         ui.add_space(4.0);
@@ -424,6 +433,7 @@ fn branch_token(g: &ConfigGroup, c: &crate::dataset::Config) -> Option<String> {
         .then(|| format!("@{}/{}", g.name, c.label))
 }
 
+/// Forgets a choice and everything under it.
 fn remove(g: &ConfigGroup, c: &crate::dataset::Config, selected: &mut HashSet<String>) {
     for t in c.applic.split_whitespace() {
         selected.remove(t);
@@ -438,9 +448,12 @@ fn remove(g: &ConfigGroup, c: &crate::dataset::Config, selected: &mut HashSet<St
     }
 }
 
+/// Draws the open dialog (if any) in a modal, and carries out what its buttons ask.
 pub fn show(app: &mut App, ctx: &egui::Context) {
     let Some(mut dialog) = app.dialog.take() else { return };
     let mut keep = true;
+    // Set by the Help box's button: swap this dialog for the full manual.
+    let mut open_manual = false;
     let screen = ctx.content_rect().size();
     let width = |w: f32| w.min(screen.x - 60.0);
     let modal = egui::Modal::new(egui::Id::unique("dialog")).show(ctx, |ui| match &mut dialog {
@@ -491,9 +504,48 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 keys::scroll(ui, Pane::Dialog);
             });
             ui.add_space(10.0);
-            if ui.button("Close").clicked() {
-                keep = false;
-            }
+            ui.horizontal(|ui| {
+                if ui.button("Open the full user manual").clicked() {
+                    open_manual = true;
+                }
+                if ui.button("Close").clicked() {
+                    keep = false;
+                }
+            });
+        }
+        Dialog::Manual { jump } => {
+            // A chapter list at the left, the text at the right.
+            let total = width(940.0);
+            ui.set_width(total);
+            ui.set_height((screen.y * 0.78).max(300.0));
+            let pieces = super::manual_view::pieces();
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(210.0);
+                    ui.label(egui::RichText::new("Chapters").strong());
+                    egui::ScrollArea::vertical().id_salt("manual-chapters").max_height(screen.y * 0.78 - 70.0).show(ui, |ui| {
+                        for (n, title) in super::manual_view::chapters(pieces).into_iter().enumerate() {
+                            let r = ui.add(egui::Button::new(title).wrap().min_size(vec2(200.0, 0.0)));
+                            if r.clicked() {
+                                *jump = Some(n);
+                            }
+                        }
+                    });
+                    ui.add_space(8.0);
+                    if ui.button("Close").clicked() {
+                        keep = false;
+                    }
+                });
+                ui.separator();
+                ui.vertical(|ui| {
+                    ui.set_width(total - 240.0);
+                    egui::ScrollArea::vertical().id_salt("manual-text").max_height(screen.y * 0.78).show(ui, |ui| {
+                        ui.set_width(total - 260.0);
+                        super::manual_view::show(ui, pieces, jump);
+                        keys::scroll(ui, Pane::Dialog);
+                    });
+                });
+            });
         }
         Dialog::Configuration { manual, selected } => {
             ui.set_width(width(480.0));
@@ -680,6 +732,15 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             ui.heading("Release Notes");
             ui.add_space(6.0);
             for (version, changes) in [
+                (
+                    "1.0",
+                    &[
+                        "Troubleshooting walks through a manual's fault trees and the maintenance allocation chart is set out as a table.",
+                        "Warnings and cautions that use shared text now read correctly.",
+                        "Android: a file list of our own, a spacer under the status bar, and a prompt for access to files.",
+                        "A built-in user manual (Help, User Manual).",
+                    ][..],
+                ),
                 (
                     "0.2",
                     &[
@@ -929,7 +990,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             });
         }
     });
-    if keep && !modal.should_close() && app.dialog.is_none() {
+    if open_manual {
+        app.dialog = Some(Dialog::Manual { jump: None });
+    } else if keep && !modal.should_close() && app.dialog.is_none() {
         app.dialog = Some(dialog);
     }
 }

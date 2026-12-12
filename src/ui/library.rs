@@ -20,6 +20,7 @@ const LINE: Color32 = theme::SILVER;
 /// A manual under the pointer.
 const HOVERED: Color32 = Color32::from_rgb(0xE2, 0xE8, 0xF5);
 
+/// The cover picture of a library entry, loaded once and kept as a texture.
 fn thumbnail(app: &mut App, ctx: &egui::Context, item: &LibraryItem) -> Option<TextureHandle> {
     let file = item.image.clone()?;
     app.thumbs
@@ -78,12 +79,14 @@ fn cell(ui: &Ui, rect: Rect, text: &str, font: FontId) {
         .galley(pos2(rect.min.x + 7.0, rect.center().y - g.size().y / 2.0), g, INK);
 }
 
+/// Draws the favourite star for a library row.
 fn star(ui: &Ui, center: egui::Pos2, on: bool) {
     let gold = Color32::from_rgb(245, 200, 30);
     let color = if on { gold } else { Color32::from_gray(200) };
     draw_star(ui, center, 12.0, color, on);
 }
 
+/// Draws a five-pointed star, filled when `on`.
 fn draw_star(ui: &Ui, center: egui::Pos2, size: f32, color: Color32, on: bool) {
     let points: Vec<egui::Pos2> = (0..10)
         .map(|i| {
@@ -109,6 +112,7 @@ fn draw_star(ui: &Ui, center: egui::Pos2, size: f32, color: Color32, on: bool) {
         .add(egui::Shape::closed_line(points, Stroke::new(1.3, color)));
 }
 
+/// What the person chose in the library list.
 enum Pick {
     Open(PathBuf),
     NewTab(PathBuf),
@@ -116,6 +120,7 @@ enum Pick {
     Remove(PathBuf),
 }
 
+/// Draws the library: the list or tile view of manuals, and the add and drop prompt.
 pub fn show(app: &mut App, ui: &mut Ui) {
     let full = ui.max_rect();
     let ctx = ui.ctx().clone();
@@ -219,8 +224,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     }
 }
 
+/// The right-click menu of a library row (open, open in a new tab, favourite, remove, properties).
 fn row_menu(resp: &egui::Response, path: &Path, pick: &mut Option<Pick>) {
     resp.context_menu(|ui| {
+        theme::compact_menu(ui);
         if ui.button("Open").clicked() {
             *pick = Some(Pick::Open(path.to_path_buf()));
             ui.close();
@@ -236,11 +243,13 @@ fn row_menu(resp: &egui::Response, path: &Path, pick: &mut Option<Pick>) {
     });
 }
 
+/// The widths of the library columns for a window width; the three text columns share what is left.
 fn column_widths(width: f32) -> [f32; 8] {
     let flex = ((width - 44.0 - 125.0 - 178.0 - 76.0 - 49.0) / 3.0).max(120.0);
     [44.0, 125.0, flex, flex, flex, 178.0, 76.0, 49.0]
 }
 
+/// Draws the column headings of the list view.
 fn column_headings(ui: &mut Ui) {
     let width = ui.max_rect().width();
     let widths = column_widths(width);
@@ -266,6 +275,7 @@ fn column_headings(ui: &mut Ui) {
     draw_star(ui, pos2(head.min.x + 22.0, head.center().y), 7.0, INK, true);
 }
 
+/// Draws the list view (one row per manual).
 fn table(app: &mut App, ui: &mut Ui, items: &[LibraryItem], pick: &mut Option<Pick>) {
     let ctx = ui.ctx().clone();
     let width = ui.max_rect().width();
@@ -328,6 +338,7 @@ fn table(app: &mut App, ui: &mut Ui, items: &[LibraryItem], pick: &mut Option<Pi
     });
 }
 
+/// Draws the tile view (a cover and name per manual).
 fn tiles(app: &mut App, ui: &mut Ui, items: &[LibraryItem], pick: &mut Option<Pick>) {
     let ctx = ui.ctx().clone();
     egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
@@ -452,6 +463,7 @@ pub fn files(
         });
 }
 
+/// A file size in B, KB, MB or GB.
 fn size_label(bytes: u64) -> String {
     match bytes {
         0..=1023 => format!("{bytes} B"),

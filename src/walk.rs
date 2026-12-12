@@ -10,6 +10,9 @@ use crate::xml::Elem;
 /// The gate of what a logic tree holds back until one of its ends is reached.
 pub const AFTER_END: u32 = u32::MAX;
 
+// ---- Values and expressions the page can test ----
+
+/// A value a page's variables can hold: yes/no, whole number, real number or text.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Bool(bool),
@@ -19,6 +22,7 @@ pub enum Value {
 }
 
 impl Value {
+    /// How true the value is: false, zero and empty text count as no.
     fn truth(&self) -> bool {
         match self {
             Value::Bool(b) => *b,
@@ -28,6 +32,7 @@ impl Value {
         }
     }
 
+    /// The value as a number, if it can be one.
     fn number(&self) -> Option<f64> {
         match self {
             Value::Bool(b) => Some(f64::from(u8::from(*b))),
@@ -37,6 +42,7 @@ impl Value {
         }
     }
 
+    /// The value as text.
     fn text(&self) -> String {
         match self {
             Value::Bool(b) => b.to_string(),
@@ -47,6 +53,7 @@ impl Value {
     }
 }
 
+/// A comparison or join between two expressions.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Op {
     Eq,
@@ -62,6 +69,7 @@ pub enum Op {
     Substring,
 }
 
+/// An expression of a page's rules: a value, a variable, not, empty, or two parts joined by an operator.
 #[derive(Debug, Clone)]
 pub enum Expr {
     Value(Value),
@@ -71,6 +79,7 @@ pub enum Expr {
     Two(Op, Box<Expr>, Box<Expr>),
 }
 
+/// The variables of a page and their current values.
 pub type Vars = HashMap<String, Value>;
 
 impl Expr {
@@ -196,6 +205,7 @@ impl Set {
             .collect()
     }
 
+    /// Sets (or, when its value is not yet known, clears) the variable.
     fn apply(&self, vars: &mut Vars) {
         match self.value.eval(vars) {
             Some(v) => vars.insert(self.name.clone(), v),
@@ -218,12 +228,16 @@ pub enum Node {
     If { arms: Vec<(Option<Expr>, Node)> },
 }
 
+// ---- The reader's way through a page ----
+
+/// The data a page's rules start from: initial variable values and the list of tests.
 #[derive(Debug, Clone, Default)]
 pub struct Flow {
     pub vars: Vars,
     pub tests: Vec<Node>,
 }
 
+/// An answer to a question: the choices taken, or the text typed.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Pick {
     Choices(Vec<usize>),
@@ -242,6 +256,7 @@ pub struct Walk {
 }
 
 impl Walk {
+    /// Records an answer, replacing any earlier one to the same question.
     pub fn answer(&mut self, key: &str, pick: Pick) {
         self.undo(key);
         self.answers.push((key.to_string(), pick));
@@ -254,20 +269,24 @@ impl Walk {
         }
     }
 
+    /// The answer given to a question, if any.
     pub fn picked(&self, key: &str) -> Option<&Pick> {
         self.answers.iter().find(|a| a.0 == key).map(|a| &a.1)
     }
 
+    /// Forgets every answer.
     pub fn reset(&mut self) {
         self.answers.clear();
         self.automated.clear();
     }
 }
 
+/// The key a question's answer is stored under.
 pub fn ask_key(gate: u32) -> String {
     format!("ask {gate}")
 }
 
+/// One working-out of what is shown: the variables as they stand, which questions are answered, open or entered.
 struct Run<'a> {
     walk: &'a Walk,
     vars: Vars,
@@ -331,6 +350,7 @@ impl Run<'_> {
         }
     }
 
+    /// Repeats the working-out until nothing more opens (reaching a result can open more).
     fn settle(&mut self, flow: &Flow) {
         // Reaching a result can set values that open more of the page.
         for _ in 0..8 {
@@ -348,6 +368,7 @@ impl Run<'_> {
     }
 }
 
+/// Finds the question with this number inside a node.
 fn question<'a>(n: &'a Node, want: u32) -> Option<&'a Node> {
     let find = |m: &'a Node| question(m, want);
     match n {

@@ -15,6 +15,7 @@ const PACKAGE: &str = "org.nextm.app";
 /// The permission older Androids ask for to read the device's files.
 const READ_FILES: &str = "android.permission.READ_EXTERNAL_STORAGE";
 
+/// Keeps the Java machine and activity for later calls (done once at start-up).
 pub fn init(vm: *mut std::ffi::c_void, activity: *mut std::ffi::c_void) {
     let _ = HANDLES.set((vm as usize, activity as usize));
 }

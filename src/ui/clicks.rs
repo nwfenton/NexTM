@@ -279,7 +279,7 @@ fn menus_hold_what_the_original_holds_without_bookmarks_or_form_2028() {
             "View",
             &["Normal", "Full Screen", "Table of Contents", "History", "Search", "Notes", "Document Font Size", "Application Font Size"][..],
         ),
-        ("Help", &["Show Help", "About NexTM", "Release Notes"][..]),
+        ("Help", &["Show Help", "User Manual", "About NexTM", "Release Notes"][..]),
     ] {
         rig.click_a(Role::MenuItem, menu);
         for e in entries {
@@ -1465,4 +1465,20 @@ fn the_file_list_says_so_when_android_has_not_allowed_files() {
     });
     rig.settle();
     assert!(rig.find("Allow access to files").is_some(), "{}", rig.names());
+}
+
+#[test]
+fn the_user_manual_opens_from_the_help_menu_and_jumps_to_a_chapter() {
+    let mut rig = Rig::new("usermanual");
+    rig.click("Help");
+    rig.click("User Manual");
+    rig.settle();
+    assert!(rig.find("Chapters").is_some(), "{}", rig.names());
+    let first = super::manual_view::chapters(super::manual_view::pieces())[1].to_string();
+    rig.click(&first);
+    rig.settle();
+    assert!(matches!(rig.app.dialog, Some(Dialog::Manual { .. })));
+    rig.click("Close");
+    rig.settle();
+    assert!(rig.app.dialog.is_none());
 }

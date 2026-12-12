@@ -12,6 +12,10 @@ use crate::doc::{self, Block, BuildOpts, IdInfo, IdKind, Page, Refs};
 use crate::package::{self, Package};
 use crate::titles::{self, SubEntry};
 
+// ---- Index file format ----
+
+/// The first bytes of a saved index. Changing the file layout means changing this number,
+/// so an old file is rebuilt instead of misread.
 const MAGIC: &[u8] = b"TMIX0019";
 
 /// Kinds of searchable text.
@@ -33,6 +37,9 @@ pub mod kind {
     ];
 }
 
+// ---- The search index ----
+
+/// What the index knows about one document (page) of the package.
 #[derive(Debug, Clone, Default)]
 pub struct DocMeta {
     /// Normalized package path.
@@ -52,6 +59,8 @@ pub struct DocMeta {
     pub subs: Vec<SubEntry>,
 }
 
+/// One piece of searchable text: which document and block it came from, its kind, and where
+/// it sits in the index's text.
 #[derive(Debug, Clone, Copy)]
 pub struct Segment {
     pub doc: u32,
@@ -61,6 +70,8 @@ pub struct Segment {
     pub len: u32,
 }
 
+/// The prepared index of a whole manual: its documents, ids, all the text (and a
+/// lower-cased copy for matching), and the list of text segments.
 #[derive(Default)]
 pub struct Index {
     pub docs: Vec<DocMeta>,
@@ -74,6 +85,7 @@ pub struct Index {
 }
 
 impl Index {
+    /// The text of one segment.
     pub fn segment_text(&self, s: &Segment) -> &str {
         &self.text[s.start as usize..(s.start + s.len) as usize]
     }
@@ -123,6 +135,7 @@ impl Progress {
             .collect()
     }
 
+    /// Starts a new stage of indexing and resets its counter.
     fn start(&self, stage: &'static str, total: usize) {
         *self.stage.lock().unwrap() = stage;
         self.done.store(0, Ordering::Relaxed);
@@ -130,6 +143,9 @@ impl Progress {
     }
 }
 
+// ---- Building the index ----
+
+/// Runs `f` over all items on several threads, in order of result, counting finished ones for the progress bar.
 fn par_map<T: Sync, R: Send>(
     items: &[T],
     progress: &Progress,
@@ -159,6 +175,7 @@ fn par_map<T: Sync, R: Send>(
     v.into_iter().map(|x| x.1).collect()
 }
 
+/// What the first pass learns about a file: root element, title, work-package id, document id.
 struct First {
     root: String,
     title: String,
@@ -175,6 +192,7 @@ struct First {
     ids: Vec<(String, IdKind, String)>,
 }
 
+/// True for folders that hold templates (DTDs, style sheets), which are not manual pages.
 fn is_support_folder(path: &str) -> bool {
     // DTD and stylesheet folders hold templates, not manual content.
     path.split('/').rev().skip(1).any(|p| {
@@ -183,6 +201,7 @@ fn is_support_folder(path: &str) -> bool {
     })
 }
 
+/// First pass over one file: reads just enough to tell whether it is a page and what it is.
 fn first_pass(pkg: &Package, path: &str) -> Option<First> {
     if package::extension(path) != "xml" {
         return None;
@@ -321,6 +340,7 @@ fn gather(
     }
 }
 
+/// What the second pass takes from a page: its texts, drawings and figure count.
 struct Second {
     texts: Vec<(u32, u8, String)>,
     graphics: Vec<(u32, usize)>,
@@ -330,6 +350,8 @@ struct Second {
 }
 
 impl Index {
+    /// Builds the index for a package: first pass over every file, then each page is built and
+    /// its text, figures and drawing words are added, with progress reported as it goes.
     pub fn build(pkg: &Package, ds: &Dataset, progress: &Progress) -> Index {
         // Documents: table-of-contents order first, then other work packages.
         let order = ds.reading_order();
@@ -531,6 +553,7 @@ impl Index {
         index
     }
 
+    /// Adds one piece of text to the index (ignored if empty or if the index is full).
     fn add(&mut self, doc: u32, block: u32, kind: u8, text: &str) {
         if text.is_empty() || self.text.len() + text.len() > u32::MAX as usize - 2 {
             return;
@@ -542,6 +565,7 @@ impl Index {
         self.text.push('\u{1}');
     }
 
+    /// The cross-reference tables (work-package ids, labels, titles) made from the index.
     pub fn refs(&self) -> Refs {
         let mut r = Refs::default();
         for (i, d) in self.docs.iter().enumerate() {
@@ -557,8 +581,9 @@ impl Index {
         r
     }
 
-    // ---- saved form -------------------------------------------------------
+    // ---- Saving and loading the index ----
 
+    /// Writes the index to `file`.
     pub fn save(&self, file: &Path) -> std::io::Result<()> {
         if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir)?;
@@ -604,6 +629,7 @@ impl Index {
         std::fs::rename(tmp, file)
     }
 
+    /// Reads an index back from `file`; `None` if it is missing, damaged or from another version.
     pub fn load(file: &Path) -> Option<Index> {
         let data = std::fs::read(file).ok()?;
         let mut r = Reader(&data);
@@ -661,18 +687,22 @@ impl Index {
     }
 }
 
+/// Writes a 32-bit number, low byte first.
 fn put_u32(w: &mut impl Write, v: u32) -> std::io::Result<()> {
     w.write_all(&v.to_le_bytes())
 }
 
+/// Writes a string as its length then its bytes.
 fn put_str(w: &mut impl Write, s: &str) -> std::io::Result<()> {
     put_u32(w, s.len() as u32)?;
     w.write_all(s.as_bytes())
 }
 
+/// Reads back what `put_u32` and `put_str` wrote, stopping safely at the end of the data.
 struct Reader<'a>(&'a [u8]);
 
 impl<'a> Reader<'a> {
+    /// Takes the next `n` bytes.
     fn take(&mut self, n: usize) -> Option<&'a [u8]> {
         if self.0.len() < n {
             return None;
@@ -681,11 +711,13 @@ impl<'a> Reader<'a> {
         self.0 = b;
         Some(a)
     }
+    /// Reads a 32-bit number.
     fn u32(&mut self) -> Option<u32> {
         let mut b = [0u8; 4];
         self.take(4)?.read_exact(&mut b).ok()?;
         Some(u32::from_le_bytes(b))
     }
+    /// Reads a string.
     fn str(&mut self) -> Option<String> {
         let n = self.u32()? as usize;
         String::from_utf8(self.take(n)?.to_vec()).ok()
@@ -728,6 +760,9 @@ pub enum Target {
     Web(String),
 }
 
+// ---- An opened manual ----
+
+/// An opened manual: the package, its dataset description, its index and its cross-references.
 pub struct Manual {
     pub pkg: Package,
     pub dataset: Dataset,
@@ -779,6 +814,7 @@ impl Manual {
         Ok(Manual { pkg, dataset, index, refs, labels, by_path, by_id })
     }
 
+    /// The document with this package path.
     pub fn doc_by_path(&self, path: &str) -> Option<u32> {
         self.by_path.get(path).copied()
     }
@@ -818,6 +854,7 @@ impl Manual {
         self.by_id.get(&id.to_lowercase()).copied()
     }
 
+    /// The document a contents-tree node shows.
     pub fn doc_of_toc(&self, node: usize) -> Option<u32> {
         self.dataset.toc[node].path.as_ref().and_then(|p| self.doc_by_path(p))
     }
@@ -853,6 +890,7 @@ impl Manual {
         Some(self.index.docs[d as usize].wp.as_str()).filter(|w| !w.is_empty())
     }
 
+    /// Builds the page for a document, for the active configuration (or all if none).
     pub fn page(&self, doc: u32, active: Option<&HashSet<String>>) -> Page {
         let path = &self.index.docs[doc as usize].path;
         let Some(bytes) = self.pkg.read_path(path) else { return Page::default() };

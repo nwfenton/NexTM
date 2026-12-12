@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use crate::xml;
 
+/// What a package says about itself in its header: weapon system, dataset id, date and so on.
 #[derive(Clone, Debug, Default)]
 pub struct PackageInfo {
     pub weapon_system: String,
@@ -19,6 +20,7 @@ pub struct PackageInfo {
     pub revision: String,
 }
 
+/// One file of the package: its path, where its bytes start in the package file, and sizes.
 #[derive(Clone, Debug)]
 pub struct Entry {
     /// Path as written in the manifest, with `/` separators.
@@ -29,6 +31,7 @@ pub struct Entry {
     pub is_dataset: bool,
 }
 
+/// An opened package: the file, its description and the list of its files.
 pub struct Package {
     pub file: PathBuf,
     pub info: PackageInfo,
@@ -36,6 +39,7 @@ pub struct Package {
     lookup: HashMap<String, usize>,
 }
 
+/// An error for damaged package data.
 fn bad(msg: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, msg.into())
 }
@@ -57,14 +61,17 @@ pub fn normalize(path: &str) -> String {
     parts.join("/").to_lowercase()
 }
 
+/// The folder part of a path.
 pub fn parent_dir(path: &str) -> &str {
     path.rfind('/').map(|i| &path[..i]).unwrap_or("")
 }
 
+/// The file name part of a path.
 pub fn file_name(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
+/// The lower-case extension of a path (empty if none).
 pub fn extension(path: &str) -> String {
     file_name(path)
         .rsplit_once('.')
@@ -73,6 +80,7 @@ pub fn extension(path: &str) -> String {
 }
 
 impl Package {
+    /// Opens a package file and reads its list of files (the file contents are read on demand).
     pub fn open(file: &Path) -> io::Result<Package> {
         let mut f = File::open(file)?;
         let total = f.metadata()?.len();
@@ -139,6 +147,7 @@ impl Package {
         Ok(Package { file: file.to_path_buf(), info, entries, lookup })
     }
 
+    /// The index of the file at a path.
     pub fn find(&self, path: &str) -> Option<usize> {
         self.lookup.get(&normalize(path)).copied()
     }
@@ -174,6 +183,7 @@ impl Package {
         best
     }
 
+    /// The contents of a file, unpacked.
     pub fn read(&self, index: usize) -> io::Result<Vec<u8>> {
         self.read_with(index, false)
     }
@@ -184,6 +194,7 @@ impl Package {
         self.read_with(index, true)
     }
 
+    /// Reads a file's bytes; with `partial`, a damaged copy gives what could be read.
     fn read_with(&self, index: usize, partial: bool) -> io::Result<Vec<u8>> {
         let e = self.entries.get(index).ok_or_else(|| bad("No such file"))?;
         let mut f = File::open(&self.file)?;
@@ -198,6 +209,7 @@ impl Package {
         }
     }
 
+    /// The contents of the file at a path, if it is there and reads.
     pub fn read_path(&self, path: &str) -> Option<Vec<u8>> {
         self.read(self.find(path)?).ok()
     }

@@ -3,6 +3,7 @@
 
 use crate::xml::{self, Elem};
 
+/// A clickable area of a drawing: its id, its corners, and the links or callouts it carries.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Spot {
     pub id: String,
@@ -23,6 +24,7 @@ impl Spot {
         })
     }
 
+    /// True if the point (as fractions of the picture) lies inside the area.
     pub fn contains(&self, at: [f32; 2]) -> bool {
         let mut inside = false;
         let mut last = match self.points.last() {
@@ -41,6 +43,7 @@ impl Spot {
     }
 }
 
+/// Reads a list of numbers separated by spaces or commas.
 fn numbers(text: &str) -> Vec<f32> {
     text.split([' ', ',', '\n', '\r', '\t']).filter_map(|n| n.parse().ok()).collect()
 }
@@ -70,6 +73,7 @@ pub fn read(bytes: &[u8]) -> Vec<Spot> {
     out
 }
 
+/// Walks an SVG's elements looking for clickable regions and the links round them.
 fn walk(e: &Elem, view: [f32; 4], links: &[(String, String)], out: &mut Vec<Spot>) {
     for c in e.elements() {
         let class = c.attr("class").unwrap_or("");
