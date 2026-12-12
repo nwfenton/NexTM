@@ -267,9 +267,12 @@ apply to it is hidden, including in searches.
 * A choice can open further choices below it. For example, choosing the
   vehicle platform (2.5 ton, 5 ton, 10 ton) shows the models and the
   transmission for that platform.
-* A group you leave unanswered means "any of these": its text stays visible.
-* **Apply** keeps your choice. **Show All** clears it so every page shows
-  everything. **Cancel** leaves things as they were.
+* Click a round button again to take it off. A group you leave unanswered means
+  "any of these": its text stays visible.
+* **Clear choices** takes every choice off but keeps the box open, so you can
+  start again. **Apply** keeps your choice. **Show All** clears it and applies
+  that at once, so every page shows everything. **Cancel** leaves things as they
+  were.
 
 The choice is remembered for each manual.
 

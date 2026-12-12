@@ -364,11 +364,19 @@ fn config_groups(ui: &mut egui::Ui, groups: &[ConfigGroup], selected: &mut HashS
     for (gi, g) in groups.iter().enumerate() {
         ui.add_space(4.0);
         ui.label(egui::RichText::new(&g.name).strong());
+        // Applying fills a group left unanswered with all of its choices. Opened
+        // again, such a group shows no radio chosen, so it can be answered afresh.
+        let held = |c: &crate::dataset::Config, selected: &HashSet<String>| {
+            let mut t: Vec<String> = c.applic.split_whitespace().map(str::to_string).collect();
+            t.extend(branch_token(g, c));
+            !t.is_empty() && t.iter().all(|t| selected.contains(t))
+        };
+        let unanswered = g.single && g.items.len() > 1 && g.items.iter().all(|c| held(c, selected));
         for (ci, c) in g.items.iter().enumerate() {
             let branch = branch_token(g, c);
             let mut tokens: Vec<&str> = c.applic.split_whitespace().collect();
             tokens.extend(branch.as_deref());
-            let on = !tokens.is_empty() && tokens.iter().all(|t| selected.contains(*t));
+            let on = !tokens.is_empty() && tokens.iter().all(|t| selected.contains(*t)) && !unanswered;
             let clicked = ui
                 .push_id((id, gi, ci), |ui| {
                     if g.single {
@@ -380,16 +388,7 @@ fn config_groups(ui: &mut egui::Ui, groups: &[ConfigGroup], selected: &mut HashS
                 })
                 .inner;
             if clicked {
-                if g.single {
-                    for other in &g.items {
-                        remove(g, other, selected);
-                    }
-                }
-                if on && !g.single {
-                    remove(g, c, selected);
-                } else {
-                    selected.extend(tokens.iter().map(|t| t.to_string()));
-                }
+                click_choice(g, c, on, selected);
             }
             if !c.groups.is_empty() && tokens.iter().any(|t| selected.contains(*t)) {
                 ui.indent((id, gi, ci, "sub"), |ui| {
@@ -397,6 +396,24 @@ fn config_groups(ui: &mut egui::Ui, groups: &[ConfigGroup], selected: &mut HashS
                 });
             }
         }
+    }
+}
+
+/// What a click on choice `c` of group `g` does; `on` is whether it was chosen.
+/// In a one-of-several group the others go first. A choice that is already on is
+/// taken off again, a radio button included: otherwise such a group could never
+/// go back to "no answer".
+fn click_choice(g: &ConfigGroup, c: &crate::dataset::Config, on: bool, selected: &mut HashSet<String>) {
+    if g.single {
+        for other in &g.items {
+            remove(g, other, selected);
+        }
+    }
+    if on {
+        remove(g, c, selected);
+    } else {
+        selected.extend(c.applic.split_whitespace().map(str::to_string));
+        selected.extend(branch_token(g, c));
     }
 }
 
@@ -562,6 +579,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             });
             ui.add_space(10.0);
             ui.horizontal(|ui| {
+                // Takes every choice off, radio buttons too, keeping the box open.
+                if ui.button("Clear choices").clicked() {
+                    selected.clear();
+                }
                 let all = ui.button("Show All").clicked();
                 if all {
                     selected.clear();
@@ -1023,6 +1044,22 @@ mod config_tests {
             single: true,
             items: vec![platform("2.5 Ton", &["A1", "A2"]), platform("5 Ton", &["B1", "B2"])],
         }]
+    }
+
+    #[test]
+    fn a_chosen_radio_button_can_be_taken_off_again() {
+        let group = ConfigGroup {
+            name: "Sample".into(),
+            single: true,
+            items: vec![leaf("One", "R1"), leaf("Two", "R2")],
+        };
+        let mut selected: HashSet<String> = HashSet::new();
+        click_choice(&group, &group.items[0], false, &mut selected);
+        assert!(selected.contains("R1"));
+        click_choice(&group, &group.items[1], false, &mut selected);
+        assert!(selected.contains("R2") && !selected.contains("R1"), "one at a time");
+        click_choice(&group, &group.items[1], true, &mut selected);
+        assert!(selected.is_empty(), "clicking the chosen one clears the group");
     }
 
     #[test]

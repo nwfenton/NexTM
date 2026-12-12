@@ -973,6 +973,12 @@ pub fn open_outside(manual: &Manual, entry: usize) -> Result<(), String> {
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let file = dir.join(name);
     std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
+    // Android cannot open one app's file in another: leave a copy where the person's
+    // own apps can reach it and say where.
+    if cfg!(target_os = "android") {
+        let saved = crate::export::share_copy(&file)?;
+        return Err(format!("A copy was saved as {}. Open it from your Files app.", saved.display()));
+    }
     open::that_detached(file).map_err(|e| e.to_string())
 }
 

@@ -909,6 +909,18 @@ impl App {
             }
         };
         self.printing = None;
+        // Android cannot open one app's file in another, so the PDF is saved where
+        // the person's own apps can find it.
+        if cfg!(target_os = "android") {
+            match made.and_then(|file| crate::export::share_copy(&file)) {
+                Ok(saved) => self.message(format!(
+                    "Saved the PDF as {}. Open it from your Files app to print it.",
+                    saved.display()
+                )),
+                Err(e) => self.message(format!("Could not save the PDF: {e}")),
+            }
+            return;
+        }
         match made.and_then(|file| self.hand_to_reader(file)) {
             Ok(()) => self.message("Opened the PDF in your PDF reader. Print it from there."),
             Err(e) => self.message(format!("Could not make the PDF: {e}")),
