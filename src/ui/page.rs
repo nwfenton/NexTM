@@ -1309,7 +1309,9 @@ impl PageState {
         actions: &mut Vec<Action>,
     ) {
         let half = (area.width() / 2.0).floor();
-        let (figure, text) = if self.full {
+        // Tapping the title bar changes `self.full` for the next frame, not this one.
+        let full = self.full;
+        let (figure, text) = if full {
             (area, Rect::NOTHING)
         } else {
             let edge = pos2(area.min.x + half, area.max.y);
@@ -1327,7 +1329,7 @@ impl PageState {
                 self.figure_pane(ui, env, figure, actions);
             }
         });
-        if !self.full {
+        if !full {
             let line = Rect::from_min_max(
                 pos2(figure.max.x, area.min.y),
                 pos2(text.min.x, area.max.y),

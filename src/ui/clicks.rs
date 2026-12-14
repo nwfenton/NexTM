@@ -34,11 +34,20 @@ impl egui::DroppedFile for Dropped {
 
 impl Rig {
     fn new(name: &str) -> Rig {
+        Rig::build(name, false)
+    }
+
+    /// The same, drawn in the touch layout.
+    fn touch(name: &str) -> Rig {
+        Rig::build(name, true)
+    }
+
+    fn build(name: &str, touch: bool) -> Rig {
         let dir = std::env::temp_dir().join(format!("tm-clicks-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
-        let options = Options { data_dir: Some(dir.clone()), ..Default::default() };
+        let options = Options { data_dir: Some(dir.clone()), touch, ..Default::default() };
         let app = App::new(&ctx, options);
         let frame = eframe::Frame::_new_kittest();
         let cursor = egui::CursorIcon::Default;
@@ -1481,4 +1490,155 @@ fn the_user_manual_opens_from_the_help_menu_and_jumps_to_a_chapter() {
     rig.click("Close");
     rig.settle();
     assert!(rig.app.dialog.is_none());
+}
+
+// ---- The touch layout ----
+
+/// Open the practice manual's drawing page in the touch layout, from the start page.
+fn touch_seal_page(name: &str) -> Rig {
+    let mut rig = Rig::touch(name);
+    // The start page lists the library as cards.
+    rig.click("PRACTICE MANUAL");
+    rig.click("Menu");
+    rig.click("Maintenance");
+    rig.click("Replace the Piston Seal");
+    assert!(here(&rig).ends_with("seal.xml"), "{}", here(&rig));
+    rig
+}
+
+#[test]
+fn the_touch_layout_opens_a_page_from_the_drawer_and_closes_the_drawer() {
+    let mut rig = touch_seal_page("touch-drawer");
+    assert!(rig.app.touch.drawer.is_none(), "the drawer stayed open after a page was chosen");
+    assert!(rig.app.panel.is_none());
+    // A finger-sized bar: back, forward, next, more.
+    for name in ["Back", "Forward", "More", "Menu", "Tabs", "Search"] {
+        assert!(rig.find(name).is_some(), "no {name:?}:\n{}", rig.names());
+    }
+    // The desktop menus and toolbar are not drawn.
+    assert!(rig.find("File").is_none() && rig.find("Print").is_none(), "{}", rig.names());
+    rig.click("Menu");
+    for name in ["Home", "Library", "Table of Contents", "History", "Search", "Notes", "Settings", "Help"] {
+        assert!(rig.find(name).is_some(), "the rail lacks {name:?}:\n{}", rig.names());
+    }
+    no_trace_of(&rig, &["bookmark"]);
+}
+
+#[test]
+fn the_sheet_holds_find_note_configuration_and_pdf_but_no_bookmark() {
+    let mut rig = touch_seal_page("touch-sheet");
+    rig.click("More");
+    for name in ["Find on page", "Create a new note", "Change current configuration", "Make a PDF of this page", "Settings"] {
+        assert!(rig.find(name).is_some(), "the sheet lacks {name:?}:\n{}", rig.names());
+    }
+    no_trace_of(&rig, &["bookmark"]);
+    rig.click("Find on page");
+    assert!(page(&rig).find_open(), "find on page did not open");
+    assert!(!rig.app.touch.sheet);
+}
+
+#[test]
+fn back_closes_what_is_on_top_before_it_goes_back_a_page() {
+    let mut rig = touch_seal_page("touch-back");
+    rig.click("More");
+    assert!(rig.app.touch.sheet);
+    rig.press(egui::Key::BrowserBack);
+    assert!(!rig.app.touch.sheet && here(&rig).ends_with("seal.xml"));
+    rig.click("Menu");
+    rig.press(egui::Key::BrowserBack);
+    assert!(rig.app.touch.drawer.is_none() && here(&rig).ends_with("seal.xml"));
+    rig.click("More");
+    rig.click("Find on page");
+    rig.press(egui::Key::BrowserBack);
+    assert!(!page(&rig).find_open() && here(&rig).ends_with("seal.xml"));
+    open_the_drawing(&mut rig);
+    rig.press(egui::Key::BrowserBack);
+    assert!(!page(&rig).pane_open(), "Back left the drawing open");
+    assert!(here(&rig).ends_with("seal.xml"), "Back went a page back too soon");
+    rig.press(egui::Key::BrowserBack);
+    assert!(!here(&rig).ends_with("seal.xml"), "the last Back did not go back a page");
+}
+
+#[test]
+fn switching_the_interface_keeps_the_page_the_tabs_and_the_history() {
+    let mut rig = touch_seal_page("touch-switch");
+    let (page_before, tabs, history) =
+        (here(&rig), rig.app.tabs.len(), rig.app.store.history.len());
+    rig.click("More");
+    rig.click("Settings");
+    assert!(rig.app.touch.settings);
+    rig.click("Desktop (menus, toolbar and panels)");
+    assert!(rig.app.store.desktop_interface);
+    rig.app.touch.settings = false;
+    rig.settle();
+    assert!(!rig.app.is_touch());
+    assert_eq!(here(&rig), page_before);
+    assert_eq!((rig.app.tabs.len(), rig.app.store.history.len()), (tabs, history));
+    // The menus are back.
+    assert!(rig.find("File").is_some(), "{}", rig.names());
+    // And back again, from the View menu.
+    rig.click_a(Role::MenuItem, "View");
+    rig.click("Interface");
+    rig.click("Touch");
+    assert!(rig.app.is_touch() && !rig.app.store.desktop_interface);
+    assert_eq!(here(&rig), page_before);
+    assert_eq!((rig.app.tabs.len(), rig.app.store.history.len()), (tabs, history));
+}
+
+#[test]
+fn the_page_of_tabs_closes_a_tab_and_comes_back_with_done() {
+    let mut rig = touch_seal_page("touch-tabs");
+    rig.click("Tabs");
+    for _ in 0..200 {
+        if rig.app.touch.tabs {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        rig.step(Vec::new());
+    }
+    rig.settle();
+    assert!(rig.app.touch.tabs, "the page of tabs did not open:\n{}", rig.names());
+    for name in ["Close all tabs", "New tab", "Done", "Close tab"] {
+        assert!(rig.find(name).is_some(), "no {name:?}:\n{}", rig.names());
+    }
+    rig.click("New tab");
+    assert_eq!(rig.app.tabs.len(), 2);
+    assert!(!rig.app.touch.tabs);
+    rig.click("Tabs");
+    for _ in 0..200 {
+        if rig.app.touch.tabs {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        rig.step(Vec::new());
+    }
+    rig.settle();
+    rig.click("Done");
+    assert!(!rig.app.touch.tabs);
+}
+
+#[test]
+fn the_touch_figure_pane_is_half_the_page_and_can_fill_it() {
+    let mut rig = touch_seal_page("touch-figure");
+    open_the_drawing(&mut rig);
+    assert!(rig.find("Show the drawing full screen").is_some(), "{}", rig.names());
+    rig.click("Show the drawing full screen");
+    assert!(rig.find("Show the drawing full screen").is_none(), "still offered full screen");
+    // The X goes back to the half, the next one puts the drawing away.
+    rig.click("Close the drawing");
+    assert!(page(&rig).pane_open());
+    rig.click("Close the drawing");
+    assert!(!page(&rig).pane_open());
+}
+
+#[test]
+fn the_desktop_layout_still_has_its_menus_toolbar_and_panels() {
+    let mut rig = Rig::new("desktop-still");
+    assert!(!rig.app.is_touch());
+    for name in ["File", "Edit", "View", "Help"] {
+        assert!(rig.find(name).is_some(), "no {name:?}:\n{}", rig.names());
+    }
+    // Without --touch, nothing about a touch layout is offered.
+    rig.click_a(Role::MenuItem, "View");
+    assert!(rig.find("Interface").is_none(), "{}", rig.names());
 }

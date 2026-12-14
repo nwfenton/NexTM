@@ -80,18 +80,22 @@ pub const SPOT_CHOSEN_EDGE: Color32 = SERVICE;
 pub const SWOOP_RED: Color32 = SIGNAL;
 pub const SWOOP_SILVER: Color32 = SILVER;
 
-/// Set while the touch layout is drawn: a few shared drawing routines (the
-/// callout colour of a drawing) look different in it.
-static TOUCH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+thread_local! {
+    /// Set while the touch layout is drawn: a few shared drawing routines (the
+    /// callout colour of a drawing, the height of list rows) look different in
+    /// it. The window is drawn on one thread, so each thread (and each test) has
+    /// its own.
+    static TOUCH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 /// Tells the shared drawing routines whether the touch layout is on.
 pub fn set_touch(on: bool) {
-    TOUCH.store(on, std::sync::atomic::Ordering::Relaxed);
+    TOUCH.with(|t| t.set(on));
 }
 
 /// True while the touch layout is on.
 pub fn touch() -> bool {
-    TOUCH.load(std::sync::atomic::Ordering::Relaxed)
+    TOUCH.with(|t| t.get())
 }
 
 // ---- Fonts ----
