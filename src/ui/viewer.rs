@@ -970,6 +970,7 @@ pub fn open_outside(manual: &Manual, entry: usize) -> Result<(), String> {
     let bytes = manual.pkg.read(entry).map_err(|e| e.to_string())?;
     let name = crate::package::file_name(&manual.pkg.entries[entry].path);
     let file = crate::export::hand_over(name, &bytes).map_err(|e| e.to_string())?;
+    crate::export::carry_mark(&manual.pkg.file, &file);
     // Android cannot open one app's file in another: leave a copy where the person's
     // own apps can reach it and say where.
     if cfg!(target_os = "android") {

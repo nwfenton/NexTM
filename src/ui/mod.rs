@@ -1491,7 +1491,10 @@ impl App {
             .map_err(|e| e.to_string())
             .and_then(|b| crate::export::save_bytes(&name, &b));
         match result {
-            Ok(Some(f)) => self.message(format!("Saved {}", f.display())),
+            Ok(Some(f)) => {
+                crate::export::carry_mark(&manual.pkg.file, &f);
+                self.message(format!("Saved {}", f.display()))
+            }
             Ok(None) => {}
             Err(e) => self.message(format!("Could not save: {e}")),
         }

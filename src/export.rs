@@ -238,6 +238,22 @@ pub fn share_copy(file: &std::path::Path) -> Result<PathBuf, String> {
     save_shared(name, &bytes)
 }
 
+/// Gives `copy` the Windows "downloaded from the internet" mark (Mark of the Web, the
+/// `Zone.Identifier` stream) that `source` carries, so that Windows warns before a file
+/// taken from a downloaded package is run or opened, as it would for the package
+/// itself. Does nothing where the system has no such mark, or the source has none.
+pub fn carry_mark(source: &std::path::Path, copy: &std::path::Path) {
+    #[cfg(windows)]
+    {
+        let stream = |p: &std::path::Path| format!("{}:Zone.Identifier", p.display());
+        if let Ok(mark) = std::fs::read(stream(source)) {
+            let _ = std::fs::write(stream(copy), mark);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (source, copy);
+}
+
 /// Puts a copy of a package file in this run's folder for other programs, under a
 /// safe version of its name (see `safe_leaf`: the name is the package's to choose, so
 /// `C:name.pdf` or `..\x` must not take it out of the folder), never over a copy
@@ -256,6 +272,14 @@ pub fn pdf(
     print: &PrintOptions,
 ) -> Result<PathBuf, String> {
     let bytes = crate::printout::pdf(manual, page, title, print)?;
+    let made = pdf_file(&bytes, title)?;
+    carry_mark(&manual.pkg.file, &made);
+    Ok(made)
+}
+
+/// Writes the bytes of a printable copy into the handed-over folder, under a name made
+/// from the page title.
+fn pdf_file(bytes: &[u8], title: &str) -> Result<PathBuf, String> {
     let dir = handed_over_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let clean: String = title
@@ -268,7 +292,7 @@ pub fn pdf(
     for n in 1..10 {
         let name = if n == 1 { format!("{clean}.pdf") } else { format!("{clean}-{n}.pdf") };
         let file = dir.join(name);
-        match std::fs::write(&file, &bytes) {
+        match std::fs::write(&file, bytes) {
             Ok(()) => return Ok(file),
             Err(e) => failed = e.to_string(),
         }
@@ -354,6 +378,28 @@ mod tests {
         assert!(is_stale("nextm-open-123-abcd", fresh, |_| Some(false)));
         // Anything else in the folder is not ours to remove.
         assert!(!is_stale("photos", day, |_| Some(false)));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_downloaded_from_the_internet_mark_is_carried_to_a_copy() {
+        let dir = scratch("motw");
+        let (source, copy, plain) = (dir.join("a.iads"), dir.join("a.pdf"), dir.join("b.pdf"));
+        for f in [&source, &copy, &plain] {
+            std::fs::write(f, b"x").unwrap();
+        }
+        let stream = |p: &std::path::Path| format!("{}:Zone.Identifier", p.display());
+        let mark = b"[ZoneTransfer]\r\nZoneId=3\r\n";
+        if std::fs::write(stream(&source), mark).is_err() {
+            eprintln!("skipped: streams cannot be made in this folder");
+            // Not an NTFS folder: streams cannot be made here.
+            return;
+        }
+        carry_mark(&source, &copy);
+        assert_eq!(std::fs::read(stream(&copy)).unwrap(), mark);
+        // A source with no mark gives none.
+        carry_mark(&plain, &copy);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
