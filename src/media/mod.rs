@@ -281,7 +281,7 @@ fn partial_png(bytes: &[u8]) -> Option<RgbaImage> {
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut reader = decoder.read_info().ok()?;
     let (w, h) = (reader.info().width, reader.info().height);
-    if w == 0 || h == 0 || w > 20000 || h > 20000 {
+    if w == 0 || h == 0 || w > 20000 || h > 20000 || !fits(w, h) {
         return None;
     }
     let mut img = RgbaImage::from_pixel(w, h, image::Rgba([255, 255, 255, 255]));
@@ -507,7 +507,7 @@ fn cals(bytes: &[u8]) -> Result<RgbaImage, String> {
         Some((digits(a)?, digits(b)?))
     };
     let (w, h) = field("rpelcnt").ok_or("raster header has no size")?;
-    if w == 0 || h == 0 || w > 20000 || h > 20000 {
+    if w == 0 || h == 0 || w > 20000 || h > 20000 || !fits(w, h) {
         return Err("raster size is not usable".into());
     }
     let mut img = RgbaImage::from_pixel(w, h, image::Rgba([255, 255, 255, 255]));
@@ -823,6 +823,40 @@ mod size_tests {
         assert!(pcx(&pcx_header(10000, 10000, 255, 65535)).is_none());
         // Sizes that only look small after wrapping.
         assert!(pcx(&pcx_header(10000, 10000, 3, 10000)).is_none(), "100 million pixels is too many");
+    }
+
+    /// A PNG file made of its signature, a header claiming `w` by `h`, and one scrap of data.
+    fn png_claiming(w: u32, h: u32) -> Vec<u8> {
+        fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+            out.extend((data.len() as u32).to_be_bytes());
+            out.extend(kind);
+            out.extend(data);
+            let mut crc = flate2::Crc::new();
+            crc.update(kind);
+            crc.update(data);
+            out.extend(crc.sum().to_be_bytes());
+        }
+        let mut out = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        let mut header = Vec::new();
+        header.extend(w.to_be_bytes());
+        header.extend(h.to_be_bytes());
+        header.extend([8, 2, 0, 0, 0]);
+        chunk(&mut out, b"IHDR", &header);
+        chunk(&mut out, b"IDAT", &[0x78]);
+        out
+    }
+
+    #[test]
+    fn a_partial_png_or_cals_raster_cannot_claim_hundreds_of_millions_of_pixels() {
+        // 20000 x 20000 was allowed: 1.6 GB once made into a picture.
+        assert!(partial_png(&png_claiming(20000, 20000)).is_none());
+        let mut cals_bytes = vec![b' '; 2048];
+        let header = b"rpelcnt: 020000,020000";
+        cals_bytes[..header.len()].copy_from_slice(header);
+        cals_bytes.extend([0u8; 16]);
+        assert!(cals(&cals_bytes).is_err());
+        // The sizes real manuals use are fine.
+        assert!(fits(4488, 2208) && fits(8000, 8000) && !fits(8001, 8000));
     }
 
     #[test]
