@@ -1,6 +1,6 @@
 //! MP4 / H.264 playback on a background thread, written entirely in Rust.
 
-use std::sync::mpsc::{sync_channel, Receiver};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -58,16 +58,19 @@ impl Player {
             return Err(format!("the video uses {codec}, which the built-in player does not read"));
         }
         let config = track.raw_codec_config(&mp4).ok_or("the video has no decoder settings")?;
+        // A sample the file does not really hold (or whose place overflows) is left out.
         let samples: Vec<Sample> = track
             .samples
             .iter()
-            .map(|s| Sample {
-                start: s.offset as usize,
-                len: s.size as usize,
-                time: s.composition_timestamp as f64 / s.timescale.max(1) as f64,
-                sync: s.is_sync,
+            .filter_map(|s| {
+                let (start, len) = sample_range(s.offset, s.size as u64, data.len())?;
+                Some(Sample {
+                    start,
+                    len,
+                    time: s.composition_timestamp as f64 / s.timescale.max(1) as f64,
+                    sync: s.is_sync,
+                })
             })
-            .filter(|s| s.start + s.len <= data.len())
             .collect();
         if samples.is_empty() {
             return Err("the video is empty".into());
@@ -161,7 +164,7 @@ fn spawn(track: Arc<Track>, from: f64) -> Receiver<Picture> {
             for nal in parse_avcc(bytes, config.length_size) {
                 if let Ok(out) = decoder.decode_nal_with_meta(&nal, s.time) {
                     for (frame, time) in out {
-                        if time + 0.001 >= from && tx.send(convert(&frame, time)).is_err() {
+                        if time + 0.001 >= from && !send(&tx, &frame, time) {
                             return;
                         }
                     }
@@ -169,7 +172,7 @@ fn spawn(track: Arc<Track>, from: f64) -> Receiver<Picture> {
             }
         }
         for (frame, time) in decoder.flush_with_meta() {
-            if tx.send(convert(&frame, time)).is_err() {
+            if !send(&tx, &frame, time) {
                 return;
             }
         }
@@ -177,13 +180,41 @@ fn spawn(track: Arc<Track>, from: f64) -> Receiver<Picture> {
     rx
 }
 
+/// Where a sample lies in a file of `file_len` bytes, as `(start, length)`, or `None` if
+/// it runs past the end of the file or its place cannot be worked out without overflow
+/// (a file can claim any offset and size; on 32-bit phones a sum can wrap).
+fn sample_range(offset: u64, size: u64, file_len: usize) -> Option<(usize, usize)> {
+    let end = offset.checked_add(size)?;
+    (end <= file_len as u64).then(|| (offset as usize, size as usize))
+}
+
+/// The bytes of a decoded picture of `w` by `h` (three to a pixel), or `None` if that is
+/// more than a picture may hold or overflows: a stream can claim any size it likes.
+fn rgb_size(w: usize, h: usize) -> Option<usize> {
+    let pixels = w.checked_mul(h)?;
+    if pixels as u64 > crate::media::MAX_PIXELS {
+        return None;
+    }
+    pixels.checked_mul(3)
+}
+
+/// Converts a decoded frame and sends it; false once nobody is listening. A frame of
+/// an impossible size is skipped.
+fn send(tx: &SyncSender<Picture>, frame: &Frame, time: f64) -> bool {
+    match convert(frame, time) {
+        Some(picture) => tx.send(picture).is_ok(),
+        None => true,
+    }
+}
+
 /// BT.601 YUV to RGB.
-fn convert(f: &Frame, time: f64) -> Picture {
+fn convert(f: &Frame, time: f64) -> Option<Picture> {
     let (w, h) = (f.width as usize, f.height as usize);
+    let size = rgb_size(w, h)?;
     let cw = f.chroma_width() as usize;
     let ch = f.chroma_height() as usize;
     let sample = |plane: &[u8], i: usize| (f.sample(plane, i) >> (f.bit_depth - 8)) as i32;
-    let mut rgb = vec![0u8; w * h * 3];
+    let mut rgb = vec![0u8; size];
     for y in 0..h {
         let cy = y * ch / h.max(1);
         for x in 0..w {
@@ -197,5 +228,29 @@ fn convert(f: &Frame, time: f64) -> Picture {
             rgb[o + 2] = ((c + 516 * d + 128) >> 8).clamp(0, 255) as u8;
         }
     }
-    Picture { time, width: w, height: h, rgb }
+    Some(Picture { time, width: w, height: h, rgb })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sample_that_overflows_or_runs_off_the_file_is_left_out() {
+        assert_eq!(sample_range(10, 20, 100), Some((10, 20)));
+        assert_eq!(sample_range(80, 20, 100), Some((80, 20)));
+        assert_eq!(sample_range(81, 20, 100), None, "past the end");
+        // These sums wrap in 32 or 64 bits: the old check `start + len <= data.len()` was fooled.
+        assert_eq!(sample_range(u64::MAX - 5, 20, 100), None);
+        assert_eq!(sample_range(u32::MAX as u64 - 5, 20, 100), None);
+        assert_eq!(sample_range(0, u64::MAX, 100), None);
+    }
+
+    #[test]
+    fn a_frame_of_an_impossible_size_is_not_made() {
+        assert_eq!(rgb_size(1920, 1080), Some(1920 * 1080 * 3));
+        assert_eq!(rgb_size(usize::MAX, 2), None);
+        assert_eq!(rgb_size(100_000, 100_000), None);
+        assert_eq!(rgb_size(0, 0), Some(0));
+    }
 }
