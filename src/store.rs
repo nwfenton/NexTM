@@ -267,13 +267,58 @@ pub fn pointer_file(all_users: bool) -> PathBuf {
     }
 }
 
+/// Whether a path is on another computer: a `\\server\share`, `//server/share`,
+/// `\\?\UNC\...` or device (`\\.\`) path, or, on Windows, a drive that is a network drive.
+pub fn is_network_path(path: &str) -> bool {
+    let p = path.trim();
+    if p.starts_with("\\\\") || p.starts_with("//") {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        // A mapped drive letter (Z:) that points at a network share.
+        if let [d, b':', ..] = p.as_bytes() {
+            if d.is_ascii_alphabetic() {
+                extern "system" {
+                    fn GetDriveTypeW(root: *const u16) -> u32;
+                }
+                const DRIVE_REMOTE: u32 = 4;
+                let root: Vec<u16> = format!("{}:\\", *d as char).encode_utf16().chain([0]).collect();
+                // SAFETY: `root` is a null-terminated wide string that lives through the call.
+                return unsafe { GetDriveTypeW(root.as_ptr()) } == DRIVE_REMOTE;
+            }
+        }
+    }
+    false
+}
+
+/// The workspace folder a pointer file's text names, if it can be trusted. The shared
+/// (all users) pointer can be written by any standard user on a shared Windows PC, and
+/// every other user's copy follows it, so it is only followed when it names a full path
+/// on this computer's own drives: a relative path, or one on another computer, is
+/// ignored. The person's own pointer may name any full path.
+pub fn pointer_target(text: &str, all_users: bool) -> Option<PathBuf> {
+    let text = text.trim();
+    if text.is_empty() || text.contains('\0') {
+        return None;
+    }
+    let path = PathBuf::from(text);
+    if !path.is_absolute() {
+        return None;
+    }
+    if all_users && is_network_path(text) {
+        return None;
+    }
+    Some(path)
+}
+
 /// The folder for settings, notes and prepared search indexes: the chosen
 /// workspace, or else the usual one.
 pub fn default_data_dir() -> PathBuf {
     for all_users in [false, true] {
         if let Ok(text) = std::fs::read_to_string(pointer_file(all_users)) {
-            if !text.trim().is_empty() {
-                return PathBuf::from(text.trim());
+            if let Some(dir) = pointer_target(&text, all_users) {
+                return dir;
             }
         }
     }
@@ -508,6 +553,24 @@ pub fn nearest_text_size(scale: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_shared_workspace_pointer_never_leads_to_another_computer() {
+        use super::{is_network_path, pointer_target};
+        for net in ["\\\\server\\share\\nextm", "//server/share/nextm", "\\\\?\\UNC\\server\\share", "\\\\.\\pipe\\x"] {
+            assert!(is_network_path(net), "{net}");
+            assert!(pointer_target(net, true).is_none(), "{net}");
+        }
+        // Not a full path: never followed, for anyone.
+        assert!(pointer_target("data\\nextm", true).is_none());
+        assert!(pointer_target("data/nextm", false).is_none());
+        assert!(pointer_target("  ", true).is_none());
+        // An ordinary full path on this computer is fine.
+        let local = if cfg!(windows) { "C:\\NexTMData" } else { "/var/lib/nextm" };
+        assert_eq!(pointer_target(local, true), Some(local.into()));
+        // The person's own pointer may name a share; the shared one may not.
+        assert!(pointer_target("\\\\server\\share\\me", false).is_some() || !cfg!(windows));
+    }
+
     use super::*;
 
     #[test]
