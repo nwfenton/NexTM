@@ -238,6 +238,16 @@ pub fn share_copy(file: &std::path::Path) -> Result<PathBuf, String> {
     save_shared(name, &bytes)
 }
 
+/// Puts a copy of a package file in this run's folder for other programs, under a
+/// safe version of its name (see `safe_leaf`: the name is the package's to choose, so
+/// `C:name.pdf` or `..\x` must not take it out of the folder), never over a copy
+/// already there. Returns where it was put.
+pub fn hand_over(name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
+    let dir = handed_over_dir();
+    std::fs::create_dir_all(&dir)?;
+    save_new(&dir, name, bytes)
+}
+
 /// A printable copy of a page, as a PDF file.
 pub fn pdf(
     manual: &Manual,
@@ -281,6 +291,8 @@ pub fn save_as(
     extension: &str,
     bytes: &[u8],
 ) -> Result<Option<PathBuf>, String> {
+    // The name is often a package's own: only its safe form is offered or used.
+    let name = &safe_leaf(name);
     #[cfg(windows)]
     let file = rfd::FileDialog::new()
         .set_title(title)
@@ -342,6 +354,23 @@ mod tests {
         assert!(is_stale("nextm-open-123-abcd", fresh, |_| Some(false)));
         // Anything else in the folder is not ours to remove.
         assert!(!is_stale("photos", day, |_| Some(false)));
+    }
+
+    #[test]
+    fn a_package_file_name_cannot_take_a_handed_over_copy_out_of_its_folder() {
+        let folder = handed_over_dir();
+        for hostile in ["C:evil.pdf", "..\\..\\evil.pdf", "../evil.pdf", "con.pdf", "a:b.pdf", "x/..", "figure 1.pdf"] {
+            let made = hand_over(hostile, b"x").unwrap();
+            assert_eq!(made.parent().unwrap(), folder, "{hostile:?} left the folder: {made:?}");
+            let _ = std::fs::remove_file(made);
+        }
+        // The same name twice gives two files, not one overwritten.
+        let first = hand_over("same.pdf", b"1").unwrap();
+        let second = hand_over("same.pdf", b"2").unwrap();
+        assert_ne!(first, second);
+        assert_eq!(std::fs::read(&first).unwrap(), b"1");
+        let _ = std::fs::remove_file(first);
+        let _ = std::fs::remove_file(second);
     }
 
     #[test]
