@@ -960,11 +960,6 @@ impl Popout {
 
 // ---- PDF -------------------------------------------------------------------
 
-/// Where copies handed to other programs are kept; emptied at each start.
-pub fn outside_dir() -> PathBuf {
-    crate::export::handed_over_dir()
-}
-
 /// Hand a file in the package to the program the system opens it with.
 pub fn open_outside(manual: &Manual, entry: usize) -> Result<(), String> {
     let bytes = manual.pkg.read(entry).map_err(|e| e.to_string())?;

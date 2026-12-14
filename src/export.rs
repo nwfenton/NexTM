@@ -37,22 +37,35 @@ const HANDED_OVER_PREFIX: &str = "nextm-open-";
 pub fn handed_over_dir() -> PathBuf {
     static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     DIR.get_or_init(|| {
-        let base = SCRATCH
-            .get()
-            .cloned()
-            .or_else(|| std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|p| p.is_dir()))
-            .unwrap_or_else(std::env::temp_dir);
-        sweep_handed_over(&base);
-        // A name that is taken (by someone else, say) is never used: try another.
-        for _ in 0..20 {
-            let dir = base.join(format!("{HANDED_OVER_PREFIX}{}-{:016x}", std::process::id(), random_u64()));
-            if make_private_dir(&dir).is_ok() {
-                return dir;
-            }
-        }
-        base.join(HANDED_OVER_PREFIX.trim_end_matches('-'))
+        handed_over_base().join(format!("{HANDED_OVER_PREFIX}{}-{:016x}", std::process::id(), random_u64()))
     })
     .clone()
+}
+
+/// The folder the runs' own folders are made in.
+fn handed_over_base() -> PathBuf {
+    SCRATCH
+        .get()
+        .cloned()
+        .or_else(|| std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|p| p.is_dir()))
+        .unwrap_or_else(std::env::temp_dir)
+}
+
+/// Makes this run's folder for handed-over copies (owner-only) the first time one is
+/// wanted, and returns it. The name is random, so it cannot already exist unless it
+/// is ours; if something is there that is not a folder, that is an error, not a reason
+/// to write elsewhere.
+pub fn prepare_handed_over_dir() -> std::io::Result<PathBuf> {
+    let dir = handed_over_dir();
+    if !dir.is_dir() {
+        make_private_dir(&dir)?;
+    }
+    Ok(dir)
+}
+
+/// Removes the folders that runs which are over left behind. Called once at start-up.
+pub fn sweep_old_handed_over() {
+    sweep_handed_over(&handed_over_base());
 }
 
 /// A number nobody can guess: the system seeds the standard hasher randomly.
@@ -259,8 +272,7 @@ pub fn carry_mark(source: &std::path::Path, copy: &std::path::Path) {
 /// `C:name.pdf` or `..\x` must not take it out of the folder), never over a copy
 /// already there. Returns where it was put.
 pub fn hand_over(name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
-    let dir = handed_over_dir();
-    std::fs::create_dir_all(&dir)?;
+    let dir = prepare_handed_over_dir()?;
     save_new(&dir, name, bytes)
 }
 
@@ -280,8 +292,7 @@ pub fn pdf(
 /// Writes the bytes of a printable copy into the handed-over folder, under a name made
 /// from the page title.
 fn pdf_file(bytes: &[u8], title: &str) -> Result<PathBuf, String> {
-    let dir = handed_over_dir();
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let dir = prepare_handed_over_dir().map_err(|e| e.to_string())?;
     let clean: String = title
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' })
@@ -354,6 +365,8 @@ mod tests {
         assert!(name.starts_with(&expected), "{name}");
         // The random part is 16 hex digits, so it cannot be set up in advance.
         assert_eq!(name.len(), expected.len() + 16, "{name}");
+        assert!(!dir.exists() || dir.is_dir());
+        assert_eq!(prepare_handed_over_dir().unwrap(), dir);
         assert!(dir.is_dir());
         assert_eq!(dir, handed_over_dir(), "the same folder for the whole run");
     }

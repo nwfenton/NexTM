@@ -2090,7 +2090,7 @@ pub fn run(options: Options, mut native: eframe::NativeOptions) -> eframe::Resul
     native.viewport = viewport;
     // Copies handed to other programs by runs that are over are cleared when the
     // folder for this run is made (see `export::handed_over_dir`).
-    let _ = viewer::outside_dir();
+    crate::export::sweep_old_handed_over();
     eframe::run_native(
         "NexTM",
         native,
