@@ -361,6 +361,15 @@ fn copy_files(from: &Path, to: &Path) {
     }
 }
 
+/// The file extension to keep a library cover picture under, if the picture is of a kind
+/// the library view opens (the same kinds the image reader is built with); `None` for
+/// anything else, so that a package cannot choose the kind of file written to disk.
+pub fn thumbnail_extension(ext: &str) -> Option<&'static str> {
+    ["png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "ico"]
+        .into_iter()
+        .find(|e| ext.eq_ignore_ascii_case(e))
+}
+
 // ---- Loading, saving and changing the store ----
 
 impl Store {
@@ -401,14 +410,15 @@ impl Store {
         }
     }
 
-    /// Read a package's description and add (or refresh) it in the library.
     /// Adds a manual to the library: opens the package, reads its description and cover picture.
     pub fn add_manual(&mut self, dir: &Path, file: &Path) -> Result<(), String> {
         let file = std::path::absolute(file).map_err(|e| e.to_string())?;
         let pkg = Package::open(&file).map_err(|e| e.to_string())?;
         let ds = Dataset::load(&pkg)?;
         let image = ds.image.and_then(|i| {
-            let ext = package::extension(&pkg.entries[i].path);
+            // The extension comes from the package: only a picture kind the library
+            // view can open is kept (never `.exe`, `.bat`, or a stream name like `x:y`).
+            let ext = thumbnail_extension(&package::extension(&pkg.entries[i].path))?;
             let bytes = pkg.read(i).ok()?;
             let name: String = ds
                 .id
@@ -553,6 +563,16 @@ pub fn nearest_text_size(scale: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_cover_picture_is_only_kept_under_a_picture_extension() {
+        use super::thumbnail_extension;
+        assert_eq!(thumbnail_extension("PNG"), Some("png"));
+        assert_eq!(thumbnail_extension("jpeg"), Some("jpeg"));
+        for bad in ["exe", "bat", "lnk", "ps1", "", "png:stream", "png ", "../x", "svg", "html"] {
+            assert_eq!(thumbnail_extension(bad), None, "{bad:?}");
+        }
+    }
+
     #[test]
     fn the_shared_workspace_pointer_never_leads_to_another_computer() {
         use super::{is_network_path, pointer_target};
