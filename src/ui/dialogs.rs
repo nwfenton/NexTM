@@ -313,6 +313,11 @@ pub fn pick_workspace(app: &mut App, all_users: bool) {
 
 /// Keeps NexTM's data in a folder chosen by the person, remembering the choice in a pointer file.
 fn use_workspace(app: &mut App, folder: &Path, all_users: bool) {
+    // What every user of the computer follows must be on this computer.
+    if crate::store::pointer_target(&folder.to_string_lossy(), all_users).is_none() {
+        app.message("A workspace for all users must be a folder on this computer, not one on a network.");
+        return;
+    }
     let pointer = crate::store::pointer_file(all_users);
     let written = pointer
         .parent()

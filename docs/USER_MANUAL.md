@@ -56,6 +56,10 @@ as a PDF, save a parts list as a spreadsheet, show this page in the table of
 contents, display figures in line, add a note, list all files of the package,
 and save a copy of the file.
 
+On Windows, saving uses the usual Save box. On Linux and Android, NexTM saves into
+your **Downloads** folder, never over a file that is already there (it adds a number
+to the name instead), and says where the file went.
+
 ### Tabs
 
 Click a link normally and the page opens in the current tab. To keep your

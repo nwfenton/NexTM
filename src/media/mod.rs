@@ -281,7 +281,7 @@ fn partial_png(bytes: &[u8]) -> Option<RgbaImage> {
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut reader = decoder.read_info().ok()?;
     let (w, h) = (reader.info().width, reader.info().height);
-    if w == 0 || h == 0 || w > 20000 || h > 20000 {
+    if w == 0 || h == 0 || w > 20000 || h > 20000 || !fits(w, h) {
         return None;
     }
     let mut img = RgbaImage::from_pixel(w, h, image::Rgba([255, 255, 255, 255]));
@@ -507,7 +507,7 @@ fn cals(bytes: &[u8]) -> Result<RgbaImage, String> {
         Some((digits(a)?, digits(b)?))
     };
     let (w, h) = field("rpelcnt").ok_or("raster header has no size")?;
-    if w == 0 || h == 0 || w > 20000 || h > 20000 {
+    if w == 0 || h == 0 || w > 20000 || h > 20000 || !fits(w, h) {
         return Err("raster size is not usable".into());
     }
     let mut img = RgbaImage::from_pixel(w, h, image::Rgba([255, 255, 255, 255]));
@@ -533,6 +533,18 @@ fn cals(bytes: &[u8]) -> Result<RgbaImage, String> {
     })
 }
 
+/// The most pixels a picture read from a package may have (64 million: 8000 by 8000, and
+/// 256 MB once drawn). The largest raster in the manuals checked is about ten million.
+pub const MAX_PIXELS: u64 = 64_000_000;
+
+/// The most bytes of raw picture data a raster file may claim.
+const MAX_RASTER_BYTES: u64 = 512 << 20;
+
+/// Whether a picture of this size is within `MAX_PIXELS`.
+fn fits(w: u32, h: u32) -> bool {
+    w as u64 * h as u64 <= MAX_PIXELS
+}
+
 /// Reads a PCX picture (an old paint format).
 fn pcx(b: &[u8]) -> Option<RgbaImage> {
     if b.len() < 128 || b[0] != 10 {
@@ -544,10 +556,15 @@ fn pcx(b: &[u8]) -> Option<RgbaImage> {
     let h = u16le(10).checked_sub(u16le(6))? + 1;
     let planes = b[65] as u32;
     let line = u16le(66);
-    if w > 10000 || h > 10000 || line * 8 < w * bits {
+    if w > 10000 || h > 10000 || !fits(w, h) || line * 8 < w * bits {
         return None;
     }
-    let need = (line * planes * h) as usize;
+    // Worked out in 64 bits: a header can claim 65535 bytes x 255 planes x 10000 rows.
+    let need = line as u64 * planes as u64 * h as u64;
+    if need > MAX_RASTER_BYTES {
+        return None;
+    }
+    let need = need as usize;
     let mut data = Vec::with_capacity(need);
     let mut i = 128;
     while data.len() < need && i < b.len() {
@@ -781,5 +798,72 @@ mod font_tests {
         if let Some(bytes) = system_font(false) {
             assert!(FontArc::try_from_vec(bytes).is_ok());
         }
+    }
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::*;
+
+    /// A PCX header claiming a picture of `w` by `h` with `planes` planes of `line` bytes.
+    fn pcx_header(w: u16, h: u16, planes: u8, line: u16) -> Vec<u8> {
+        let mut b = vec![0u8; 128];
+        b[0] = 10;
+        b[3] = 8;
+        b[8..10].copy_from_slice(&(w - 1).to_le_bytes());
+        b[10..12].copy_from_slice(&(h - 1).to_le_bytes());
+        b[65] = planes;
+        b[66..68].copy_from_slice(&line.to_le_bytes());
+        b
+    }
+
+    #[test]
+    fn a_pcx_that_claims_an_enormous_size_is_refused_not_wrapped() {
+        // 65535 * 255 * 10000 bytes does not fit in 32 bits (and is 164 GB).
+        assert!(pcx(&pcx_header(10000, 10000, 255, 65535)).is_none());
+        // Sizes that only look small after wrapping.
+        assert!(pcx(&pcx_header(10000, 10000, 3, 10000)).is_none(), "100 million pixels is too many");
+    }
+
+    /// A PNG file made of its signature, a header claiming `w` by `h`, and one scrap of data.
+    fn png_claiming(w: u32, h: u32) -> Vec<u8> {
+        fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+            out.extend((data.len() as u32).to_be_bytes());
+            out.extend(kind);
+            out.extend(data);
+            let mut crc = flate2::Crc::new();
+            crc.update(kind);
+            crc.update(data);
+            out.extend(crc.sum().to_be_bytes());
+        }
+        let mut out = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        let mut header = Vec::new();
+        header.extend(w.to_be_bytes());
+        header.extend(h.to_be_bytes());
+        header.extend([8, 2, 0, 0, 0]);
+        chunk(&mut out, b"IHDR", &header);
+        chunk(&mut out, b"IDAT", &[0x78]);
+        out
+    }
+
+    #[test]
+    fn a_partial_png_or_cals_raster_cannot_claim_hundreds_of_millions_of_pixels() {
+        // 20000 x 20000 was allowed: 1.6 GB once made into a picture.
+        assert!(partial_png(&png_claiming(20000, 20000)).is_none());
+        let mut cals_bytes = vec![b' '; 2048];
+        let header = b"rpelcnt: 020000,020000";
+        cals_bytes[..header.len()].copy_from_slice(header);
+        cals_bytes.extend([0u8; 16]);
+        assert!(cals(&cals_bytes).is_err());
+        // The sizes real manuals use are fine.
+        assert!(fits(4488, 2208) && fits(8000, 8000) && !fits(8001, 8000));
+    }
+
+    #[test]
+    fn a_small_pcx_still_reads() {
+        let mut b = pcx_header(4, 2, 1, 4);
+        b.extend([5, 5, 5, 5, 9, 9, 9, 9]);
+        let img = pcx(&b).expect("a small picture");
+        assert_eq!((img.width(), img.height()), (4, 2));
     }
 }

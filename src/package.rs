@@ -79,6 +79,27 @@ pub fn extension(path: &str) -> String {
         .unwrap_or_default()
 }
 
+/// The most one packed file may unpack to: a gigabyte. The largest file in the
+/// manuals checked is a video of about 330 MB. A damaged or hostile package can hold a
+/// small piece of data that unpacks to far more than the memory there is; this stops it.
+pub const MAX_UNPACKED: u64 = 1 << 30;
+
+/// Unpacks gzip data, giving an error rather than more than `limit` bytes. `hint` is the
+/// size the contents list claims (only used to reserve room). With `partial`, a copy
+/// that stops early gives what came out before it stopped.
+fn unpack(raw: &[u8], hint: u64, partial: bool, limit: u64) -> io::Result<Vec<u8>> {
+    let mut out = Vec::with_capacity(hint.min(64 << 20).min(limit) as usize);
+    // One byte more than the limit is read, so going over is told from reaching it.
+    let result = flate2::read::GzDecoder::new(raw).take(limit + 1).read_to_end(&mut out);
+    if out.len() as u64 > limit {
+        return Err(bad("A file in this package unpacks to more than is allowed."));
+    }
+    match result {
+        Err(e) if !(partial && !out.is_empty()) => Err(e),
+        _ => Ok(out),
+    }
+}
+
 impl Package {
     /// Opens a package file and reads its list of files (the file contents are read on demand).
     pub fn open(file: &Path) -> io::Result<Package> {
@@ -130,7 +151,10 @@ impl Package {
                     uncompressed: pf.child_text("UncompressedLength").parse().unwrap_or(0),
                     is_dataset: pf.child_text("IsDatasetFile") == "true",
                 });
-                offset += compressed;
+                // A length that would run past the end of any file is damage, not a size.
+                offset = offset.checked_add(compressed).ok_or_else(|| {
+                    bad("Package file cannot be opened. It is either incomplete or corrupt.")
+                })?;
             }
         }
         // A "locked" package carries five extra zero bytes at the end.
@@ -202,15 +226,71 @@ impl Package {
         let mut raw = vec![0u8; e.compressed as usize];
         f.read_exact(&mut raw)?;
         // The size in the contents list is only a hint.
-        let mut out = Vec::with_capacity(e.uncompressed.min(64 << 20) as usize);
-        match flate2::read::GzDecoder::new(&raw[..]).read_to_end(&mut out) {
-            Err(e) if !(partial && !out.is_empty()) => Err(e),
-            _ => Ok(out),
-        }
+        unpack(&raw, e.uncompressed, partial, MAX_UNPACKED)
     }
 
     /// The contents of the file at a path, if it is there and reads.
     pub fn read_path(&self, path: &str) -> Option<Vec<u8>> {
         self.read(self.find(path)?).ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn gzip(bytes: &[u8]) -> Vec<u8> {
+        let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        e.write_all(bytes).unwrap();
+        e.finish().unwrap()
+    }
+
+    #[test]
+    fn a_file_that_unpacks_to_more_than_the_limit_is_refused() {
+        // A few kilobytes of packed zeros that unpack to a megabyte.
+        let packed = gzip(&vec![0u8; 1 << 20]);
+        assert!(packed.len() < 16384);
+        let refused = unpack(&packed, 10, false, 1 << 16).unwrap_err();
+        assert!(refused.to_string().contains("more than is allowed"), "{refused}");
+        // Even when partial reading is allowed, going over the limit is not a partial file.
+        assert!(unpack(&packed, 10, true, 1 << 16).is_err());
+        // Within the limit it is unchanged, including the exact limit.
+        assert_eq!(unpack(&packed, 0, false, 1 << 20).unwrap().len(), 1 << 20);
+    }
+
+    /// A package file holding only a contents list that claims these file lengths.
+    fn package_claiming(lengths: &[&str]) -> std::io::Result<Package> {
+        let mut xml = String::from("<Package><Files>");
+        for (i, l) in lengths.iter().enumerate() {
+            xml.push_str(&format!(
+                "<PackageFile><RelativeFilepath>f{i}</RelativeFilepath><CompressedLength>{l}</CompressedLength></PackageFile>"
+            ));
+        }
+        xml.push_str("</Files></Package>");
+        let mut bytes = xml.into_bytes();
+        bytes.push(0);
+        let file = std::env::temp_dir().join(format!("nextm-claim-{}-{}.iads", std::process::id(), lengths.len()));
+        std::fs::write(&file, &bytes).unwrap();
+        let opened = Package::open(&file);
+        let _ = std::fs::remove_file(&file);
+        opened
+    }
+
+    #[test]
+    fn file_lengths_that_overflow_are_refused_not_wrapped() {
+        // Two files of nearly 2^64 bytes would wrap the running total to a small number.
+        let refused = package_claiming(&["18446744073709551615", "18446744073709551615"]);
+        assert!(refused.is_err());
+        let one = package_claiming(&["18446744073709551615"]);
+        assert!(one.is_err());
+    }
+
+    #[test]
+    fn a_damaged_copy_still_gives_what_came_out_before_it_stopped() {
+        let mut packed = gzip(&(0..200_000u32).flat_map(|n| n.to_le_bytes()).collect::<Vec<_>>());
+        packed.truncate(packed.len() / 2);
+        assert!(unpack(&packed, 0, false, MAX_UNPACKED).is_err());
+        assert!(!unpack(&packed, 0, true, MAX_UNPACKED).unwrap().is_empty());
     }
 }

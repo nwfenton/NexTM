@@ -162,7 +162,26 @@ something the code no longer does is worse than none.
   **Release Notes** box (`ui/dialogs.rs`), and a tag named `vMAJOR.MINOR.PATCH`.
 * Build output, the Android file and signing keys are never committed.
 
-## 6. Keep manuals out of the repository
+## 6. Untrusted input and its limits
+
+Every `.iads` package and every imported notes spreadsheet is treated as untrusted. The
+limits below were set by a security review; keep them when you change the code nearby, and
+write a test for any new input the program reads.
+
+| Where | Limit | Why |
+|---|---|---|
+| `package.rs` | One packed file may not unpack to more than 1 GiB (the largest real file seen is a 330 MB video); file lengths are added with overflow checks. | Hostile or damaged packages must not use all the memory. |
+| `xml.rs` | Text made by entities (and included entity files) is limited to 16 MB per page; nesting is capped at 200 and entity depth at 4; text that stops inside a tag is read, not crashed on. | "Billion laughs" pages. |
+| `media/mod.rs` | A raster (PCX, CALS, partial PNG) may have at most 64 million pixels; sizes are worked out in 64 bits. | Small headers that claim huge pictures. |
+| `media/video.rs` | Sample positions and frame sizes are checked for overflow. | 32-bit phones and hostile MP4s. |
+| `notes_file.rs` | All parts of a spreadsheet together may unpack to at most 128 MB. | Zip bombs. |
+| `export.rs` | Names from a package go through `safe_leaf`; saving never overwrites (`save_new`); copies handed to other programs live in a private, randomly named folder per run; Windows copies keep the package's Mark of the Web. | A package must not choose where, or over what, files are written. |
+| `store.rs` | The all-users workspace pointer is only followed if it is a full path on this computer; cover pictures are kept only under picture extensions. | Shared PCs. |
+
+Known gap: a standard user on a shared Windows PC can still point the all-users workspace at
+another local folder. Closing it needs an administrator-only setting.
+
+## 7. Keep manuals out of the repository
 
 Technical manuals are export-controlled. Do not commit a manual, a piece of
 one, an index made from one, or a picture of one (including screenshots made

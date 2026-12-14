@@ -312,8 +312,19 @@ fn u32_at(b: &[u8], at: usize) -> Option<usize> {
     Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?) as usize)
 }
 
+/// The most that all the parts of a spreadsheet may unpack to between them (a notes file
+/// is a few kilobytes; each part alone may be 64 MB, and a zip can hold 65 535 parts).
+const TOTAL_LIMIT: u64 = 128 << 20;
+
 /// The XML parts of a zip file, by name.
 fn unzip(b: &[u8]) -> Option<HashMap<String, String>> {
+    unzip_within(b, PART_LIMIT, TOTAL_LIMIT)
+}
+
+/// `unzip` with the limits stated: none of the parts may unpack to more than `part`,
+/// and together not more than `total`; going over either gives `None`.
+fn unzip_within(b: &[u8], part: u64, total: u64) -> Option<HashMap<String, String>> {
+    let mut used: u64 = 0;
     let end = (0..=b.len().checked_sub(22)?)
         .rev()
         .find(|&i| b[i..].starts_with(b"PK\x05\x06"))?;
@@ -334,18 +345,26 @@ fn unzip(b: &[u8]) -> Option<HashMap<String, String>> {
         if !name.ends_with(".xml") {
             continue;
         }
-        let data = local + 30 + u16_at(b, local + 26)? + u16_at(b, local + 28)?;
+        let data = local
+            .checked_add(30)?
+            .checked_add(u16_at(b, local + 26)?)?
+            .checked_add(u16_at(b, local + 28)?)?;
         let data = b.get(data..data.checked_add(packed)?)?;
         let mut bytes = Vec::new();
         match method {
             0 => bytes.extend_from_slice(data),
             8 => {
+                // One byte over the limit tells reaching it from going past it.
                 flate2::read::DeflateDecoder::new(data)
-                    .take(PART_LIMIT)
+                    .take(part + 1)
                     .read_to_end(&mut bytes)
                     .ok()?;
             }
             _ => return None,
+        }
+        used = used.checked_add(bytes.len() as u64)?;
+        if bytes.len() as u64 > part || used > total {
+            return None;
         }
         out.insert(name, xml::decode(&bytes));
     }
@@ -496,6 +515,21 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Row>, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_spreadsheet_is_refused_when_its_parts_together_unpack_too_far() {
+        use super::*;
+        let zeros = " ".repeat(1 << 20);
+        let parts: Vec<(String, String)> = (0..4).map(|n| (format!("p{n}.xml"), zeros.clone())).collect();
+        let files: Vec<(&str, &str)> = parts.iter().map(|(n, c)| (n.as_str(), c.as_str())).collect();
+        let zipped = zip(&files);
+        assert!(zipped.len() < 50_000, "the file itself is small: {}", zipped.len());
+        // Each part is within its limit, but four of them are over a total of three.
+        assert!(unzip_within(&zipped, 2 << 20, 3 << 20).is_none());
+        assert_eq!(unzip_within(&zipped, 2 << 20, 4 << 20).map(|m| m.len()), Some(4));
+        // A part over its own limit is refused too, not cut short.
+        assert!(unzip_within(&zipped, 1 << 19, 1 << 30).is_none());
+    }
+
     use super::*;
 
     fn sample() -> Row {

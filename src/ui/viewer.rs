@@ -960,19 +960,12 @@ impl Popout {
 
 // ---- PDF -------------------------------------------------------------------
 
-/// Where copies handed to other programs are kept; emptied at each start.
-pub fn outside_dir() -> PathBuf {
-    crate::export::handed_over_dir()
-}
-
 /// Hand a file in the package to the program the system opens it with.
 pub fn open_outside(manual: &Manual, entry: usize) -> Result<(), String> {
     let bytes = manual.pkg.read(entry).map_err(|e| e.to_string())?;
     let name = crate::package::file_name(&manual.pkg.entries[entry].path);
-    let dir = outside_dir();
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let file = dir.join(name);
-    std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
+    let file = crate::export::hand_over(name, &bytes).map_err(|e| e.to_string())?;
+    crate::export::carry_mark(&manual.pkg.file, &file);
     // Android cannot open one app's file in another: leave a copy where the person's
     // own apps can reach it and say where.
     if cfg!(target_os = "android") {

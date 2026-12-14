@@ -259,7 +259,7 @@ const LONG_LIST: &[(&str, &str)] = &[
 /// Writes `s` to `out` with every `&...;` replaced: numbers, built-in names, then the
 /// page's own text entities (which may use each other, up to a few levels deep). Unknown
 /// names are kept as written.
-fn unescape(s: &str, texts: &HashMap<String, String>, out: &mut String, depth: u8) {
+fn unescape(s: &str, dtd: &Dtd, out: &mut String, depth: u8) {
     let mut rest = s;
     while let Some(amp) = rest.find('&') {
         out.push_str(&rest[..amp]);
@@ -281,9 +281,11 @@ fn unescape(s: &str, texts: &HashMap<String, String>, out: &mut String, depth: u
             }
         } else if let Some(v) = named_entity(name) {
             out.push_str(v);
-        } else if let Some(v) = texts.get(name) {
-            if depth < 4 {
-                unescape(v, texts, out, depth + 1);
+        } else if let Some(v) = dtd.texts.get(name) {
+            // Each use is charged to the page's allowance, so names that hold names that
+            // hold names cannot grow into more text than a page could ever need.
+            if depth < 4 && dtd.charge(v.len()) {
+                unescape(v, dtd, out, depth + 1);
             }
         } else {
             out.push_str(&rest[..=semi]);
@@ -297,11 +299,44 @@ fn unescape(s: &str, texts: &HashMap<String, String>, out: &mut String, depth: u
 
 /// What a page's `<!DOCTYPE ...>` declares: files an entity names, text entities, and
 /// parameter entities (`%name;`) that pull in further declaration files.
-#[derive(Default, Clone)]
+#[derive(Clone)]
 struct Dtd {
     external: HashMap<String, String>,
     texts: HashMap<String, String>,
     params: HashMap<String, String>,
+    /// What is left of the page's allowance of text made by entities (shared with the
+    /// files it includes).
+    budget: std::rc::Rc<std::cell::Cell<usize>>,
+}
+
+/// The most text that the entities of one page (and the files it includes) may make
+/// between them: 16 MB. A real page uses a few kilobytes.
+const EXPANSION_BUDGET: usize = 16 << 20;
+
+impl Default for Dtd {
+    fn default() -> Dtd {
+        Dtd {
+            external: HashMap::new(),
+            texts: HashMap::new(),
+            params: HashMap::new(),
+            budget: std::rc::Rc::new(std::cell::Cell::new(EXPANSION_BUDGET)),
+        }
+    }
+}
+
+impl Dtd {
+    /// Takes `n` bytes (at least one) from the allowance; false, taking nothing, if
+    /// there is not enough left.
+    fn charge(&self, n: usize) -> bool {
+        let n = n.max(1);
+        match self.budget.get().checked_sub(n) {
+            Some(left) => {
+                self.budget.set(left);
+                true
+            }
+            None => false,
+        }
+    }
 }
 
 /// Splits a quoted string off the front of `s`: returns (the text inside, the rest).
@@ -396,10 +431,9 @@ impl Dtd {
     }
 }
 
-/// Parse `src`. `load` fetches included entity files by the path written in the DTD.
-
 // ---- The parser ----
 
+/// Parse `src`. `load` fetches included entity files by the path written in the DTD.
 pub fn parse(src: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Doc {
     parse_inner(src, load, Dtd::default(), 0)
 }
@@ -436,17 +470,17 @@ fn text_nodes(
             .and_then(|n| dtd.external.get(n))
             .filter(|p| is_text_entity(p));
         let fragment = match path {
-            Some(p) if depth < 4 => load(p),
+            Some(p) if depth < 4 => load(p).filter(|b| dtd.charge(b.len())),
             _ => None,
         };
         let Some(bytes) = fragment else {
             // Not an included file: leave it for the ordinary entity rules.
             let upto = semi.map(|s| amp + s + 1).unwrap_or(amp + 1);
-            unescape(&rest[..upto], &dtd.texts, &mut plain, 0);
+            unescape(&rest[..upto], &dtd, &mut plain, 0);
             rest = &rest[upto..];
             continue;
         };
-        unescape(&rest[..amp], &dtd.texts, &mut plain, 0);
+        unescape(&rest[..amp], &dtd, &mut plain, 0);
         if !plain.is_empty() {
             nodes.push(Node::Text(std::mem::take(&mut plain)));
         }
@@ -455,7 +489,7 @@ fn text_nodes(
         nodes.extend(sub.root.children);
         rest = &tail[semi.unwrap() + 1..];
     }
-    unescape(rest, &dtd.texts, &mut plain, 0);
+    unescape(rest, &dtd, &mut plain, 0);
     if !plain.is_empty() {
         nodes.push(Node::Text(plain));
     }
@@ -537,7 +571,8 @@ fn parse_inner(src: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>, base: Dtd, dep
             i += rest.find('>').map(|e| e + 1).unwrap_or(rest.len());
         // An end tag: closes the matching open element (and any left open inside it).
         } else if rest.starts_with("</") {
-            let end = rest.find('>').unwrap_or(rest.len() - 1);
+            // Text that stops inside an end tag has no `>`: the tag runs to the end.
+            let end = rest.find('>').unwrap_or(rest.len());
             let name = rest[2..end].trim();
             if let Some(pos) = stack.iter().rposition(|e| e.name == name) {
                 if pos > 0 {
@@ -547,7 +582,7 @@ fn parse_inner(src: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>, base: Dtd, dep
                     }
                 }
             }
-            i += end + 1;
+            i += (end + 1).min(rest.len());
         } else {
             // Start tag.
             let bytes = rest.as_bytes();
@@ -612,7 +647,7 @@ fn parse_inner(src: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>, base: Dtd, dep
                             ve += 1;
                         }
                         let mut v = String::new();
-                        unescape(&rest[vs..ve], &dtd.texts, &mut v, 0);
+                        unescape(&rest[vs..ve], &dtd, &mut v, 0);
                         elem.attrs.push((name.to_string(), v));
                         j = (ve + 1).min(bytes.len());
                     }
@@ -703,6 +738,35 @@ mod tests {
         // Names in the contents list are written as attributes.
         let doc = parse("<d><tocEntry title=\"&Sigma;F and &beta;\"/></d>", &|_| None);
         assert_eq!(doc.root.find("tocEntry").unwrap().attr("title"), Some("ΣF and β"));
+    }
+
+    #[test]
+    fn a_page_of_nested_entities_cannot_expand_without_limit() {
+        // Each name is ten of the one before: `&a3;` is 100 000 letters. A few thousand of
+        // them would be hundreds of millions.
+        let mut dtd = format!("<!ENTITY a0 \"{}\">", "abcdefghij".repeat(10));
+        for n in 1..4 {
+            dtd.push_str(&format!("<!ENTITY a{n} \"{}\">", format!("&a{};", n - 1).repeat(10)));
+        }
+        let page = format!("<!DOCTYPE d [{dtd}]><d><p>{}</p></d>", "&a3;".repeat(3000));
+        let started = std::time::Instant::now();
+        let doc = parse(&page, &|_| None);
+        let text = text_of(doc.root.find("p").unwrap());
+        assert!(text.len() <= 64 << 20, "{} bytes", text.len());
+        assert!(started.elapsed().as_secs() < 20, "took {:?}", started.elapsed());
+        // Ordinary use of the same names is untouched.
+        let small = parse(&format!("<!DOCTYPE d [{dtd}]><d><p>&a2;</p></d>"), &|_| None);
+        assert_eq!(text_of(small.root.find("p").unwrap()).len(), 10_000);
+    }
+
+    #[test]
+    fn xml_that_ends_inside_an_end_tag_is_read_not_crashed_on() {
+        for src in ["<a>text</", "<a>text</é", "<a><b>x</b></", "</", "<a></a></", "<a>x</b"] {
+            let doc = parse(src, &|_| None);
+            let _ = doc.root.text();
+        }
+        let doc = parse("<a>text</", &|_| None);
+        assert_eq!(text_of(&doc.root), "text");
     }
 
     #[test]
