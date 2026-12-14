@@ -572,7 +572,8 @@ fn parse_inner(src: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>, base: Dtd, dep
             i += rest.find('>').map(|e| e + 1).unwrap_or(rest.len());
         // An end tag: closes the matching open element (and any left open inside it).
         } else if rest.starts_with("</") {
-            let end = rest.find('>').unwrap_or(rest.len() - 1);
+            // Text that stops inside an end tag has no `>`: the tag runs to the end.
+            let end = rest.find('>').unwrap_or(rest.len());
             let name = rest[2..end].trim();
             if let Some(pos) = stack.iter().rposition(|e| e.name == name) {
                 if pos > 0 {
@@ -582,7 +583,7 @@ fn parse_inner(src: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>, base: Dtd, dep
                     }
                 }
             }
-            i += end + 1;
+            i += (end + 1).min(rest.len());
         } else {
             // Start tag.
             let bytes = rest.as_bytes();
@@ -757,6 +758,16 @@ mod tests {
         // Ordinary use of the same names is untouched.
         let small = parse(&format!("<!DOCTYPE d [{dtd}]><d><p>&a2;</p></d>"), &|_| None);
         assert_eq!(text_of(small.root.find("p").unwrap()).len(), 10_000);
+    }
+
+    #[test]
+    fn xml_that_ends_inside_an_end_tag_is_read_not_crashed_on() {
+        for src in ["<a>text</", "<a>text</é", "<a><b>x</b></", "</", "<a></a></", "<a>x</b"] {
+            let doc = parse(src, &|_| None);
+            let _ = doc.root.text();
+        }
+        let doc = parse("<a>text</", &|_| None);
+        assert_eq!(text_of(&doc.root), "text");
     }
 
     #[test]
