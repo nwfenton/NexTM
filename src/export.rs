@@ -25,9 +25,108 @@ pub fn set_scratch_dir(dir: PathBuf) {
     let _ = SCRATCH.set(dir);
 }
 
-/// Where copies handed to other programs are kept; emptied at each start.
+/// The beginning of the name of each run's own folder for copies handed to other programs.
+const HANDED_OVER_PREFIX: &str = "nextm-open-";
+
+/// Where copies handed to other programs are kept. Each run makes a folder of its
+/// own with a random name, readable only by its owner, in the user's private
+/// runtime folder (`XDG_RUNTIME_DIR`) where there is one, else the temporary folder.
+/// Because the name cannot be guessed, another local user cannot set the folder up
+/// beforehand; because it is the run's own, another running copy of NexTM never
+/// deletes it. On Android it sits in the app's private storage.
 pub fn handed_over_dir() -> PathBuf {
-    SCRATCH.get().cloned().unwrap_or_else(std::env::temp_dir).join("nextm").join("open")
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let base = SCRATCH
+            .get()
+            .cloned()
+            .or_else(|| std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|p| p.is_dir()))
+            .unwrap_or_else(std::env::temp_dir);
+        sweep_handed_over(&base);
+        // A name that is taken (by someone else, say) is never used: try another.
+        for _ in 0..20 {
+            let dir = base.join(format!("{HANDED_OVER_PREFIX}{}-{:016x}", std::process::id(), random_u64()));
+            if make_private_dir(&dir).is_ok() {
+                return dir;
+            }
+        }
+        base.join(HANDED_OVER_PREFIX.trim_end_matches('-'))
+    })
+    .clone()
+}
+
+/// A number nobody can guess: the system seeds the standard hasher randomly.
+fn random_u64() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    std::collections::hash_map::RandomState::new().build_hasher().finish()
+}
+
+/// Makes `dir`, failing if it already exists, readable only by its owner where the
+/// system has such a thing.
+fn make_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(false);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    if let Some(parent) = dir.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    builder.create(dir)
+}
+
+/// Whether a folder left in `base` by an earlier run can be removed: its name says
+/// which run made it. Where the system can say whether that run is still going it is
+/// kept while it is; elsewhere a folder is left for a day first.
+fn is_stale(name: &str, age: std::time::Duration, running: impl Fn(u32) -> Option<bool>) -> bool {
+    let Some(rest) = name.strip_prefix(HANDED_OVER_PREFIX) else { return false };
+    let pid = rest.split('-').next().and_then(|p| p.parse::<u32>().ok());
+    match pid.and_then(&running) {
+        Some(alive) => !alive,
+        None => age > std::time::Duration::from_secs(24 * 3600),
+    }
+}
+
+/// Removes folders of runs that are over from `base`. Only folders made by this
+/// program (by their name) and, on Unix, owned by this user are touched.
+fn sweep_handed_over(base: &std::path::Path) {
+    let Ok(entries) = std::fs::read_dir(base) else { return };
+    let running = |pid: u32| -> Option<bool> {
+        if cfg!(target_os = "linux") {
+            Some(std::path::Path::new(&format!("/proc/{pid}")).exists())
+        } else {
+            None
+        }
+    };
+    #[cfg(unix)]
+    let uid = own_uid(base);
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let Ok(meta) = entry.metadata() else { continue };
+        // Links are never followed, and only real folders are removed.
+        if !meta.is_dir() || entry.file_type().map_or(true, |t| t.is_symlink()) {
+            continue;
+        }
+        #[cfg(unix)]
+        if std::os::unix::fs::MetadataExt::uid(&meta) != uid {
+            continue;
+        }
+        let age = meta.modified().ok().and_then(|m| m.elapsed().ok()).unwrap_or_default();
+        if is_stale(&name, age, running) {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// The user id that owns the files we make, found from a folder of ours.
+#[cfg(unix)]
+fn own_uid(base: &std::path::Path) -> u32 {
+    let probe = base.join(format!(".nextm-uid-{}-{:016x}", std::process::id(), random_u64()));
+    let uid = make_private_dir(&probe)
+        .ok()
+        .and_then(|()| std::fs::metadata(&probe).ok())
+        .map(|m| std::os::unix::fs::MetadataExt::uid(&m));
+    let _ = std::fs::remove_dir(&probe);
+    uid.unwrap_or(u32::MAX)
 }
 
 /// The folders a person can reach with their file manager, best first: where
@@ -209,6 +308,40 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn the_handed_over_folder_has_a_random_name_of_its_own() {
+        let dir = handed_over_dir();
+        let name = dir.file_name().unwrap().to_string_lossy().to_string();
+        let expected = format!("{HANDED_OVER_PREFIX}{}-", std::process::id());
+        assert!(name.starts_with(&expected), "{name}");
+        // The random part is 16 hex digits, so it cannot be set up in advance.
+        assert_eq!(name.len(), expected.len() + 16, "{name}");
+        assert!(dir.is_dir());
+        assert_eq!(dir, handed_over_dir(), "the same folder for the whole run");
+    }
+
+    #[test]
+    fn a_folder_made_for_a_name_that_exists_is_refused() {
+        let dir = scratch("taken");
+        assert!(make_private_dir(&dir).is_err(), "an existing folder is never reused");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_folders_of_runs_that_are_over_are_swept() {
+        let day = std::time::Duration::from_secs(25 * 3600);
+        let fresh = std::time::Duration::from_secs(5);
+        let unknown = |_: u32| None;
+        // Where the system cannot say, age decides.
+        assert!(is_stale("nextm-open-123-abcd", day, unknown));
+        assert!(!is_stale("nextm-open-123-abcd", fresh, unknown));
+        // Where it can, a running copy's folder is kept however old it is.
+        assert!(!is_stale("nextm-open-123-abcd", day, |_| Some(true)));
+        assert!(is_stale("nextm-open-123-abcd", fresh, |_| Some(false)));
+        // Anything else in the folder is not ours to remove.
+        assert!(!is_stale("photos", day, |_| Some(false)));
     }
 
     #[test]

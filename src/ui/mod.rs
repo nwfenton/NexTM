@@ -2085,8 +2085,9 @@ pub fn run(options: Options, mut native: eframe::NativeOptions) -> eframe::Resul
         viewport = viewport.with_maximized(true);
     }
     native.viewport = viewport;
-    // Copies handed to other programs last time are not kept.
-    let _ = std::fs::remove_dir_all(viewer::outside_dir());
+    // Copies handed to other programs by runs that are over are cleared when the
+    // folder for this run is made (see `export::handed_over_dir`).
+    let _ = viewer::outside_dir();
     eframe::run_native(
         "NexTM",
         native,
