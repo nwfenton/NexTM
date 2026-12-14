@@ -21,7 +21,11 @@ const LINE: Color32 = theme::SILVER;
 const HOVERED: Color32 = Color32::from_rgb(0xE2, 0xE8, 0xF5);
 
 /// The cover picture of a library entry, loaded once and kept as a texture.
-fn thumbnail(app: &mut App, ctx: &egui::Context, item: &LibraryItem) -> Option<TextureHandle> {
+pub(super) fn thumbnail(
+    app: &mut App,
+    ctx: &egui::Context,
+    item: &LibraryItem,
+) -> Option<TextureHandle> {
     let file = item.image.clone()?;
     app.thumbs
         .entry(file.clone())
@@ -35,7 +39,7 @@ fn thumbnail(app: &mut App, ctx: &egui::Context, item: &LibraryItem) -> Option<T
 }
 
 /// A manual's picture, or a plain placeholder when it has none.
-fn picture(ui: &Ui, rect: Rect, tex: Option<&TextureHandle>) {
+pub(super) fn picture(ui: &Ui, rect: Rect, tex: Option<&TextureHandle>) {
     match tex {
         Some(t) => {
             let s = t.resolution_vec2();
@@ -113,7 +117,7 @@ fn draw_star(ui: &Ui, center: egui::Pos2, size: f32, color: Color32, on: bool) {
 }
 
 /// What the person chose in the library list.
-enum Pick {
+pub(super) enum Pick {
     Open(PathBuf),
     NewTab(PathBuf),
     Favorite(PathBuf),
@@ -207,25 +211,31 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         }
     });
 
+    if let Some(pick) = pick {
+        apply_pick(app, &ctx, pick);
+    }
+}
+
+/// Does what was chosen in the library: open, open in a new tab, favourite or remove.
+pub(super) fn apply_pick(app: &mut App, ctx: &egui::Context, pick: Pick) {
     match pick {
-        Some(Pick::Open(p)) => app.open_manual(&ctx, &p),
-        Some(Pick::NewTab(p)) => {
-            app.new_tab(&ctx, Place::Page { manual: p, doc: String::new() }, Jump::Top)
+        Pick::Open(p) => app.open_manual(ctx, &p),
+        Pick::NewTab(p) => {
+            app.new_tab(ctx, Place::Page { manual: p, doc: String::new() }, Jump::Top)
         }
-        Some(Pick::Favorite(p)) => {
+        Pick::Favorite(p) => {
             if let Some(m) = app.store.library.iter_mut().find(|m| m.path == p) {
                 m.favorite = !m.favorite;
                 app.dirty = true;
             }
         }
         // Only the list entry is removed; the file itself is left alone.
-        Some(Pick::Remove(p)) => app.dialog = Some(super::Dialog::RemoveManual(p)),
-        None => {}
+        Pick::Remove(p) => app.dialog = Some(super::Dialog::RemoveManual(p)),
     }
 }
 
 /// The right-click menu of a library row (open, open in a new tab, favourite, remove, properties).
-fn row_menu(resp: &egui::Response, path: &Path, pick: &mut Option<Pick>) {
+pub(super) fn row_menu(resp: &egui::Response, path: &Path, pick: &mut Option<Pick>) {
     resp.context_menu(|ui| {
         theme::compact_menu(ui);
         if ui.button("Open").clicked() {

@@ -271,6 +271,18 @@ impl App {
                 }
             }
         }
+        // Only where there is a touch layout to go to.
+        if self.touch_offered() {
+            ui.separator();
+            submenu(ui, "Interface", |ui| {
+                ui.set_min_width(112.0);
+                for (name, desktop) in [("Touch", false), ("Desktop", true)] {
+                    if ticked(ui, self.store.desktop_interface == desktop, name, "").clicked() {
+                        super::touch::set_interface(self, &ctx, desktop);
+                    }
+                }
+            });
+        }
         ui.separator();
         submenu(ui, "Document Font Size", |ui| {
             ui.set_min_width(112.0);

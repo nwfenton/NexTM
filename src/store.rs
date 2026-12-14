@@ -186,6 +186,9 @@ pub struct Store {
     pub panel_unpinned: bool,
     /// The practice manual is listed once; removing it is final.
     pub practice_added: bool,
+    /// The Desktop interface (menus, toolbar, side panels) is chosen instead of
+    /// the Touch one. Only the Android build offers the choice; it starts on Touch.
+    pub desktop_interface: bool,
 }
 
 // ---- Sizes and time ----

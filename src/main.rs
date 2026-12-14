@@ -4,6 +4,7 @@
 //!       [--search WORDS] [--panel toc|search|notes|history|none]
 //!       [--find WORDS] [--library] [--menu File|Edit|View|Help]
 //!       [--size WxH] [--screenshot FILE.png]
+//!       [--touch] [--screen home|library|tabs|settings|sheet|help]
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 // The program file carries the product's name.
@@ -36,6 +37,8 @@ fn main() {
                 })
             }
             "--find" => options.find = value().map(|v| v.to_string_lossy().to_string()),
+            "--touch" => options.touch = true,
+            "--screen" => options.screen = value().map(|v| v.to_string_lossy().to_string()),
             _ if text.starts_with("--") => eprintln!("unknown option {text}"),
             _ => options.open.push(PathBuf::from(arg)),
         }

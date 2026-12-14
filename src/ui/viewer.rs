@@ -158,7 +158,9 @@ pub fn paint_areas(
     hovered: Option<usize>,
 ) {
     for (i, a) in areas.iter().enumerate() {
-        let fill = if a.is(chosen) {
+        let fill = if a.is(chosen) && theme::touch() {
+            theme::SPOT_CHOSEN_TOUCH
+        } else if a.is(chosen) {
             theme::SPOT_CHOSEN
         } else if a.spot.region {
             continue;
@@ -169,7 +171,11 @@ pub fn paint_areas(
         };
         let points: Vec<egui::Pos2> =
             a.spot.points.iter().map(|&p| on_screen(p, image, turns)).collect();
-        let edge = Stroke::new((image.width() * 0.0025).clamp(1.0, 3.0), fill);
+        let edge = if a.is(chosen) && theme::touch() {
+            Stroke::new(2.5, theme::SPOT_CHOSEN_EDGE)
+        } else {
+            Stroke::new((image.width() * 0.0025).clamp(1.0, 3.0), fill)
+        };
         if a.spot.region {
             // A named region is only outlined, so the drawing stays readable.
             painter.add(egui::Shape::closed_line(points, Stroke::new(2.0, theme::BLUE)));

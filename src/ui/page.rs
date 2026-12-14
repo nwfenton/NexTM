@@ -199,6 +199,8 @@ pub struct PageState {
     reached: bool,
     /// A side pushed out of view: `Some(true)` the left (or top) one.
     collapsed: Option<bool>,
+    /// Touch layout: the drawing fills the page, the text hidden behind it.
+    full: bool,
     /// Where the divider sits, from the left or top.
     split: f32,
     /// The narrowest each column of a table may be, and the text size then.
@@ -309,6 +311,7 @@ impl PageState {
             sheet: 0,
             reached: false,
             collapsed: None,
+            full: false,
             // Where the original puts the divider beside a drawing.
             split: 0.4912,
             file: None,
@@ -1153,6 +1156,11 @@ impl PageState {
             return;
         }
 
+        // The touch layout always halves the page: drawing left, text right.
+        if theme::touch() {
+            self.touch_split(ui, env, area, to_top, actions);
+            return;
+        }
         // Narrow screens always put one above the other.
         let stacked = env.stacked || area.width() < 760.0;
         let total = if stacked { area.height() } else { area.width() };
@@ -1289,6 +1297,62 @@ impl PageState {
         }
     }
 
+    /// The touch layout of a page with a drawing: drawing on the left half with
+    /// its title bar, text on the right half. Expanding the drawing gives it the
+    /// whole page. There is no divider to drag.
+    fn touch_split(
+        &mut self,
+        ui: &mut Ui,
+        env: &Env,
+        area: Rect,
+        to_top: bool,
+        actions: &mut Vec<Action>,
+    ) {
+        let half = (area.width() / 2.0).floor();
+        let (figure, text) = if self.full {
+            (area, Rect::NOTHING)
+        } else {
+            let edge = pos2(area.min.x + half, area.max.y);
+            (
+                Rect::from_min_max(area.min, edge - vec2(1.0, 0.0)),
+                Rect::from_min_max(pos2(area.min.x + half + 1.0, area.min.y), area.max),
+            )
+        };
+        keys::pane(ui.ctx(), Pane::Figure, figure);
+        ui.scope_builder(UiBuilder::new().max_rect(figure).id_salt("figure"), |ui| {
+            ui.set_clip_rect(figure.intersect(ui.clip_rect()));
+            if self.file.is_some() {
+                self.file_pane(ui, env, figure, actions);
+            } else {
+                self.figure_pane(ui, env, figure, actions);
+            }
+        });
+        if !self.full {
+            let line = Rect::from_min_max(
+                pos2(figure.max.x, area.min.y),
+                pos2(text.min.x, area.max.y),
+            );
+            ui.painter().rect_filled(line, 0, theme::SILVER);
+            self.text(ui, env, text, to_top, actions);
+        }
+    }
+
+    /// Applies what the title bar of the drawing pane was used for.
+    fn title_taps(&mut self, taps: &TitleTaps) {
+        if taps.expand {
+            self.full = true;
+        }
+        if taps.close {
+            // The X of a full-screen drawing goes back to the half; the X of the
+            // half puts the drawing away.
+            if self.full {
+                self.full = false;
+            } else {
+                self.close_pane();
+            }
+        }
+    }
+
     /// A file of the package where the drawings go: its name, a way to close
     /// it, and the pages themselves.
     fn file_pane(&mut self, ui: &mut Ui, env: &Env, rect: Rect, actions: &mut Vec<Action>) {
@@ -1300,6 +1364,36 @@ impl PageState {
         let picture = media::is_picture(&e.path);
         let entry = file.entry;
         let name = package::file_name(&e.path).to_string();
+        if theme::touch() {
+            let taps = touch_title_bar(ui, rect, &name, self.full, None);
+            let body = taps.body;
+            let (mut hit, mut wish) = (None, None);
+            if picture {
+                file.art.file_menu = true;
+                file.art.show_entry(ui.ctx(), env.manual, Some(entry));
+                file.art.keys(ui.ctx(), Some(Pane::Figure), 0, 1);
+                hit = file.art.ui(ui, body, &[]);
+                wish = file.art.wish.take();
+            } else {
+                let view = file
+                    .view
+                    .get_or_insert_with(|| viewer::PdfView::open(ui.ctx(), env.manual, entry));
+                ui.painter().rect_filled(body, 0, theme::MIST);
+                ui.scope_builder(UiBuilder::new().max_rect(body).id_salt(("file", entry)), |ui| {
+                    ui.set_clip_rect(body.intersect(ui.clip_rect()));
+                    view.ui(ui, Pane::Figure);
+                });
+            }
+            self.title_taps(&taps);
+            if let Some(hit) = hit {
+                self.hit(env, self.figure, entry, hit, actions);
+            }
+            if let Some(w) = wish {
+                let file = FileRef { entry, figure: None, title: name };
+                self.act_on(env, &Offer { file: Some(file), link: None }, wish_word(w), actions);
+            }
+            return;
+        }
         let bar = Rect::from_min_size(rect.min, vec2(rect.width(), 40.0));
         ui.painter().rect_filled(bar, 0, theme::MIST);
         ui.painter()
@@ -1380,6 +1474,31 @@ impl PageState {
         }
         let entry = fig.sheets.get(self.sheet).and_then(|s| s.1);
 
+        if theme::touch() {
+            let title = format!("Figure {}. {}", fig.number, fig.title);
+            let sheets = Some((&mut self.sheet, fig.sheets.len(), &fig.sheet_labels[..], &fig.sheet_total[..]));
+            let taps = touch_title_bar(ui, rect, &title, self.full, sheets);
+            if taps.sheet {
+                self.callout = None;
+            }
+            self.viewer.show_entry(ui.ctx(), env.manual, entry);
+            self.viewer.chosen = self.callout.clone();
+            self.viewer.file_menu = true;
+            let clicked = self.viewer.ui(ui, taps.body, &callout_numbers(fig));
+            if let (Some(w), Some(entry)) = (self.viewer.wish.take(), entry) {
+                let file = FileRef {
+                    entry,
+                    figure: Some((self.figure, self.sheet)),
+                    title: title.clone(),
+                };
+                self.act_on(env, &Offer { file: Some(file), link: None }, wish_word(w), actions);
+            }
+            if let (Some(hit), Some(entry)) = (clicked, entry) {
+                self.hit(env, self.figure, entry, hit, actions);
+            }
+            self.title_taps(&taps);
+            return;
+        }
         let bar = Rect::from_min_size(rect.min, vec2(rect.width(), 40.0));
         ui.painter().rect_filled(bar, 0, theme::MIST);
         ui.painter()
@@ -1436,6 +1555,116 @@ impl PageState {
         }
     }
 
+    /// Shows the page's first figure that has a drawing, as if its link was tapped.
+    pub fn show_first_figure(&mut self) {
+        if let Some(f) = (0..self.page.figures.len()).find(|&f| self.has_graphic(f)) {
+            self.show_figure(f, 0);
+            self.callout = None;
+        }
+    }
+
+    /// Gives the drawing the whole page (touch layout), if it is showing.
+    pub fn expand_figure(&mut self) {
+        self.full = true;
+    }
+
+    /// True while "find on this page" is showing.
+    pub fn find_open(&self) -> bool {
+        self.find.open
+    }
+
+    /// Puts "find on this page" away.
+    pub fn close_find(&mut self) {
+        self.find.open = false;
+    }
+
+    /// The touch layout's Back: puts away, one at a time, the find bar, a
+    /// full-screen drawing, and the drawing beside the text. True if it did.
+    pub fn touch_back(&mut self) -> bool {
+        if self.find.open {
+            self.find.open = false;
+        } else if self.full {
+            self.full = false;
+        } else if self.file.is_some() || (self.has_graphics() && self.reached) {
+            self.close_pane();
+        } else {
+            return false;
+        }
+        true
+    }
+
+    /// Shuts the pane beside the text, keeping the reader's place.
+    fn close_pane(&mut self) {
+        self.hold_place();
+        self.file = None;
+        self.reached = false;
+        self.full = false;
+    }
+
+    /// The touch layout's find bar, along the bottom of the window: Close, the
+    /// words, how many matches, and Previous and Next.
+    pub fn touch_find_bar(&mut self, ui: &mut Ui, rect: Rect) {
+        ui.painter().rect_filled(rect, 0, theme::NIGHT);
+        let mut changed = false;
+        let mut step = 0i64;
+        ui.scope_builder(UiBuilder::new().max_rect(rect.shrink2(vec2(8.0, 4.0))), |ui| {
+            ui.horizontal_centered(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                let close = egui::Button::new(
+                    egui::RichText::new("Close").color(theme::TEXT_LIGHT).size(16.0),
+                )
+                .fill(Color32::TRANSPARENT)
+                .stroke(Stroke::new(1.0, theme::TEXT_DIM))
+                .min_size(vec2(76.0, 40.0));
+                if ui.add(close).clicked() {
+                    self.find.open = false;
+                }
+                let n = self.find.hits.len();
+                let count = if self.find.word().is_none() {
+                    String::new()
+                } else if n == 0 {
+                    "no matches".to_string()
+                } else {
+                    format!("{} of {n}", self.find.at + 1)
+                };
+                let room = (ui.available_width() - 60.0 * 2.0 - 110.0).max(120.0);
+                let edit = ui.add(
+                    egui::TextEdit::singleline(&mut self.find.text)
+                        .hint_text("Find on page")
+                        .font(theme::ui_font(17.0))
+                        .text_color(theme::INK)
+                        .background_color(theme::PILL)
+                        .margin(egui::Margin::symmetric(10, 9))
+                        .desired_width(room),
+                );
+                if std::mem::take(&mut self.find.focus) {
+                    edit.request_focus();
+                }
+                changed = edit.changed();
+                if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    step = 1;
+                }
+                ui.add_sized(
+                    vec2(100.0, 40.0),
+                    egui::Label::new(egui::RichText::new(count).color(theme::TEXT_LIGHT).size(15.0)),
+                );
+                for (icon, tip, by) in
+                    [(Icon::Up, "Previous match", -1), (Icon::DownSide, "Next match", 1)]
+                {
+                    let r = theme::icon_button(ui, icon, vec2(52.0, 44.0), theme::TEXT_LIGHT, tip);
+                    if r.clicked() {
+                        step = by;
+                    }
+                }
+            });
+        });
+        if changed {
+            self.update_find();
+        } else if step != 0 {
+            self.find_again(step);
+        }
+    }
+
     /// Draws the find bar above the text (its box, the count, Previous, Next, Close).
     fn find_bar(&mut self, ui: &mut Ui, rect: Rect) {
         ui.painter().rect_filled(rect, 0, theme::MIST);
@@ -1486,7 +1715,8 @@ impl PageState {
         to_top: bool,
         actions: &mut Vec<Action>,
     ) {
-        if self.find.open {
+        // The touch layout draws the find bar at the bottom of the window itself.
+        if self.find.open && !theme::touch() {
             let bar = Rect::from_min_size(rect.min, vec2(rect.width(), 38.0));
             self.find_bar(ui, bar);
             rect.min.y = bar.max.y;
@@ -3524,6 +3754,69 @@ fn block_text(page: &Page, b: &Block) -> String {
             .unwrap_or_default(),
         _ => String::new(),
     }
+}
+
+/// Height of the title bar over a drawing in the touch layout.
+const TOUCH_TITLE: f32 = 48.0;
+
+/// What was done with the title bar of the drawing pane, and the room left under it.
+struct TitleTaps {
+    body: Rect,
+    close: bool,
+    expand: bool,
+    /// Another sheet was chosen.
+    sheet: bool,
+}
+
+/// The title bar over a drawing in the touch layout: Night Blue, the title,
+/// "expand" (only while the drawing is half the page) and a close button, and
+/// a strip for the sheet choice under it when there are several sheets.
+fn touch_title_bar(
+    ui: &mut Ui,
+    rect: Rect,
+    title: &str,
+    full: bool,
+    sheets: Option<(&mut usize, usize, &[String], &str)>,
+) -> TitleTaps {
+    let bar = Rect::from_min_size(rect.min, vec2(rect.width(), TOUCH_TITLE));
+    ui.painter().rect_filled(bar, 0, theme::NIGHT);
+    let button = |ui: &mut Ui, from_right: f32, icon: Icon, tip: &str| {
+        let r = Rect::from_min_size(
+            pos2(bar.max.x - 52.0 * (from_right + 1.0), bar.min.y),
+            vec2(52.0, bar.height()),
+        );
+        ui.scope_builder(UiBuilder::new().max_rect(r).id_salt(("figure-bar", tip)), |ui| {
+            theme::icon_button(ui, icon, r.size(), theme::TEXT_LIGHT, tip)
+        })
+        .inner
+        .clicked()
+    };
+    let close = button(ui, 0.0, Icon::Close, "Close the drawing");
+    let expand = !full && button(ui, 1.0, Icon::Expand, "Show the drawing full screen");
+    let right = bar.max.x - 52.0 * if full { 1.0 } else { 2.0 };
+    theme::elided(
+        ui.painter(),
+        pos2(bar.min.x + 16.0, bar.center().y),
+        title,
+        theme::ui_bold(16.0),
+        theme::TEXT_LIGHT,
+        right - bar.min.x - 24.0,
+    );
+    let mut body = Rect::from_min_max(bar.left_bottom(), rect.max);
+    let mut changed = false;
+    if let Some((sheet, count, labels, total)) = sheets.filter(|s| s.1 > 1) {
+        let strip = Rect::from_min_size(bar.left_bottom(), vec2(rect.width(), 44.0));
+        ui.painter().rect_filled(strip, 0, theme::MIST);
+        ui.painter()
+            .line_segment([strip.left_bottom(), strip.right_bottom()], Stroke::new(1.0, theme::SILVER));
+        ui.scope_builder(UiBuilder::new().max_rect(strip.shrink2(vec2(8.0, 4.0))), |ui| {
+            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                changed = viewer::sheet_control(ui, sheet, count, labels, total);
+            });
+        });
+        body.min.y = strip.max.y;
+    }
+    TitleTaps { body, close, expand, sheet: changed }
 }
 
 /// Every callout number the page says something about, for one figure.

@@ -22,6 +22,27 @@ use super::{dialogs, App, Dialog, Jump, Panel, Place};
 
 const ROW: f32 = 22.5;
 
+/// The height of a row in the contents list: a finger's height in the touch layout.
+fn row_height() -> f32 {
+    if theme::touch() {
+        48.0
+    } else {
+        ROW
+    }
+}
+
+/// A row of a list in the touch layout: a white card with a Silver edge, or
+/// Service Blue when it is the current one.
+fn touch_card(ui: &Ui, row: Rect, current: bool) {
+    let card = row.shrink2(vec2(6.0, 2.0));
+    let (fill, edge) = if current {
+        (theme::SERVICE, theme::SERVICE)
+    } else {
+        (theme::CARD, theme::SILVER)
+    };
+    ui.painter().rect(card, 8, fill, Stroke::new(1.0, edge), StrokeKind::Inside);
+}
+
 // ---- State of the side panels ----
 
 /// State of the table-of-contents panel: which folds are open and whether to scroll to the current page.
@@ -234,6 +255,40 @@ pub fn run_search(app: &mut App, ctx: &egui::Context) {
 
 // ---- Drawing the panels ----
 
+/// The title of a drawer section in the touch layout: centred, with Share and
+/// a red "+" for notes.
+fn touch_header(app: &mut App, ui: &mut Ui, title: &str) {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 56.0), Sense::hover());
+    ui.painter().text(
+        r.center(),
+        Align2::CENTER_CENTER,
+        title,
+        theme::ui_bold(20.0),
+        theme::INK,
+    );
+    if app.panel == Some(Panel::Notes) {
+        let share = Rect::from_center_size(pos2(r.max.x - 76.0, r.center().y), vec2(48.0, 48.0));
+        let button = ui
+            .scope_builder(UiBuilder::new().max_rect(share), |ui| {
+                theme::icon_button(ui, Icon::Share, share.size(), theme::PANEL_SOFT, "Share notes")
+            })
+            .inner;
+        share_menu(app, &button);
+        let plus = Rect::from_center_size(pos2(r.max.x - 28.0, r.center().y), vec2(48.0, 48.0));
+        let tap = ui.interact(plus, ui.scope_id().with("new-note"), Sense::click());
+        let enabled = app.current_doc().is_some();
+        let fill = if enabled { theme::SIGNAL } else { theme::SILVER };
+        ui.painter().circle_filled(plus.center(), 18.0, fill);
+        let arm = Stroke::new(2.5, Color32::WHITE);
+        ui.painter().line_segment([plus.center() - vec2(8.0, 0.0), plus.center() + vec2(8.0, 0.0)], arm);
+        ui.painter().line_segment([plus.center() - vec2(0.0, 8.0), plus.center() + vec2(0.0, 8.0)], arm);
+        theme::named(&tap, egui::accesskit::Role::Button, "New note");
+        if tap.clicked() && enabled {
+            app.dialog = Dialog::new_note(app);
+        }
+    }
+}
+
 /// The title strip at the top of a panel.
 fn header(app: &mut App, ui: &mut Ui, title: &str) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
@@ -289,9 +344,12 @@ fn header(app: &mut App, ui: &mut Ui, title: &str) {
 /// Draws whichever panel is chosen (contents, history, notes or search) in the left column.
 pub fn show(app: &mut App, ui: &mut Ui, panel: Panel) {
     let full = ui.max_rect();
+    let touch = theme::touch();
+    // The touch layout's drawer has no resizing edge.
+    let edge_width = if touch { 0.0 } else { 6.0 };
     ui.painter().rect_filled(full, 0, theme::PANEL);
     ui.painter().rect_filled(
-        Rect::from_min_max(pos2(full.max.x - 6.0, full.min.y), full.max),
+        Rect::from_min_max(pos2(full.max.x - edge_width, full.min.y), full.max),
         0,
         theme::PANEL_EDGE,
     );
@@ -312,7 +370,7 @@ pub fn show(app: &mut App, ui: &mut Ui, panel: Panel) {
         v.widgets.hovered.bg_stroke = Stroke::new(1.0, theme::SERVICE);
     }
     ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
-    let inner = Rect::from_min_max(full.min, pos2(full.max.x - 6.0, full.max.y));
+    let inner = Rect::from_min_max(full.min, pos2(full.max.x - edge_width, full.max.y));
     let before = (app.active, app.tabs[app.active].place.clone());
     ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| {
         ui.set_clip_rect(inner);
@@ -322,7 +380,11 @@ pub fn show(app: &mut App, ui: &mut Ui, panel: Panel) {
             Panel::Notes => "Notes",
             Panel::Search => "Search",
         };
-        header(app, ui, title);
+        if touch {
+            touch_header(app, ui, title);
+        } else {
+            header(app, ui, title);
+        }
         keys::pane(ui.ctx(), Pane::Side, full);
         match panel {
             Panel::Toc => toc(app, ui),
@@ -331,8 +393,14 @@ pub fn show(app: &mut App, ui: &mut Ui, panel: Panel) {
             Panel::Search => search_panel(app, ui),
         }
     });
-    if app.store.panel_unpinned && (app.active, &app.tabs[app.active].place) != (before.0, &before.1) {
+    // The touch layout's drawer always closes once a page is chosen.
+    let leaves = app.store.panel_unpinned || touch;
+    if leaves && (app.active, &app.tabs[app.active].place) != (before.0, &before.1) {
         app.panel = None;
+    }
+    if touch {
+        ui.expand_to_include_rect(full);
+        return;
     }
     // The dark right edge drags to resize.
     let edge = Rect::from_min_max(pos2(full.max.x - 8.0, full.min.y), full.max);
@@ -385,6 +453,8 @@ fn collapse_button(ui: &mut Ui) -> bool {
 /// Previous and Next buttons.
 fn toc(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
+    let row = row_height();
+    let touch = theme::touch();
     let Some((path, manual)) = app.current_manual() else {
         hint(ui, "Open a manual to see its table of contents.");
         return;
@@ -502,7 +572,7 @@ fn toc(app: &mut App, ui: &mut Ui) {
             let (n, _) = rows[from];
             let folder = !ds.toc[n].children.is_empty();
             let unfolded = open.contains(&n);
-            let screen = ((ui.available_height() / ROW) as i64 - 1).max(1);
+            let screen = ((ui.available_height() / row) as i64 - 1).max(1);
             let mut to = from as i64 + i64::from(m.down) + i64::from(m.pages) * screen;
             // Right opens a fold-out and goes into it; left closes it and
             // goes back out.
@@ -551,7 +621,7 @@ fn toc(app: &mut App, ui: &mut Ui) {
     if reveal || want.is_some() {
         if let Some(at) = seek.and_then(|c| rows.iter().position(|r| r.0 == c)) {
             let view = ui.available_height();
-            let y = at as f32 * ROW;
+            let y = at as f32 * row;
             let id = ui.make_persistent_id(egui::IdSalt::new(("toc", &path)));
             let old = egui::scroll_area::State::load(&ctx, id).map(|s| s.clamped_offset().y).unwrap_or(0.0);
             // Only move when the entry is out of sight.
@@ -559,10 +629,10 @@ fn toc(app: &mut App, ui: &mut Ui) {
                 // One step at a time follows the focus line by line.
                 if y < old {
                     area = area.vertical_scroll_offset(y);
-                } else if y + ROW > old + view - 4.0 {
-                    area = area.vertical_scroll_offset(y + ROW - view + 4.0);
+                } else if y + row > old + view - 4.0 {
+                    area = area.vertical_scroll_offset(y + row - view + 4.0);
                 }
-            } else if y < old || y > old + view - ROW * 3.0 {
+            } else if y < old || y > old + view - row * 3.0 {
                 area = area.vertical_scroll_offset((y - view * 0.35).max(0.0));
             }
         }
@@ -572,24 +642,30 @@ fn toc(app: &mut App, ui: &mut Ui) {
     let mut within = None;
     let mut got = false;
     ui.spacing_mut().item_spacing.y = 0.0;
-    area.show_rows(ui, ROW, rows.len(), |ui, range| {
+    area.show_rows(ui, row, rows.len(), |ui, range| {
         let deepest = rows[range.clone()].iter().map(|r| r.1).max().unwrap_or(0);
-        let width = ui.available_width().max(deepest as f32 * 40.0 + 300.0);
+        let width = if touch {
+            ui.available_width()
+        } else {
+            ui.available_width().max(deepest as f32 * 40.0 + 300.0)
+        };
         for &(n, depth) in &rows[range] {
             let node = &ds.toc[n];
-            let (r, resp) = ui.allocate_exact_size(vec2(width, ROW), Sense::click());
+            let (r, resp) = ui.allocate_exact_size(vec2(width, row), Sense::click());
             let here = marked == Some(n);
             let folder = !node.children.is_empty();
             let unfolded = open.contains(&n);
-            let x = r.min.x + 29.0 + depth as f32 * 40.0;
+            let x = r.min.x + 29.0 + depth as f32 * if touch { 20.0 } else { 40.0 };
             // The current entry is filled blue with white writing.
-            if here {
+            if touch {
+                touch_card(ui, r, here);
+            } else if here {
                 ui.painter().rect_filled(r, 0, theme::SERVICE);
             } else if resp.hovered() {
                 ui.painter().rect_filled(r, 0, theme::HOVER);
             }
             let mark = if here { Color32::WHITE } else { theme::PANEL_SOFT };
-            let arrow = Rect::from_center_size(pos2(x, r.center().y), vec2(20.0, ROW));
+            let arrow = Rect::from_center_size(pos2(x, r.center().y), vec2(20.0, row));
             if folder {
                 let c = arrow.center();
                 let shape = if unfolded {
@@ -606,9 +682,9 @@ fn toc(app: &mut App, ui: &mut Ui) {
                 };
                 ui.painter().add(shape);
             }
-            if here {
+            if here && !touch {
                 ui.painter().rect_filled(
-                    Rect::from_min_size(pos2(x - 27.0, r.min.y), vec2(5.0, ROW)),
+                    Rect::from_min_size(pos2(x - 27.0, r.min.y), vec2(5.0, row)),
                     0,
                     theme::CURRENT,
                 );
@@ -637,14 +713,26 @@ fn toc(app: &mut App, ui: &mut Ui) {
                 (false, true) => theme::PANEL_SOFT,
                 (false, false) => theme::PANEL_TEXT,
             };
-            let font = if here { theme::ui_bold(15.0) } else { theme::ui_font(15.0) };
-            ui.painter().text(
-                pos2(x + 15.0, r.center().y),
-                Align2::LEFT_CENTER,
-                &label,
-                font,
-                color,
-            );
+            let size = if touch { 17.0 } else { 15.0 };
+            let font = if here { theme::ui_bold(size) } else { theme::ui_font(size) };
+            if touch {
+                theme::elided(
+                    ui.painter(),
+                    pos2(x + 15.0, r.center().y),
+                    &label,
+                    font,
+                    color,
+                    r.max.x - x - 24.0,
+                );
+            } else {
+                ui.painter().text(
+                    pos2(x + 15.0, r.center().y),
+                    Align2::LEFT_CENTER,
+                    &label,
+                    font,
+                    color,
+                );
+            }
             resp.context_menu(|ui| {
                 theme::compact_menu(ui);
                 // A heading with no page of its own has nothing to open.
@@ -718,8 +806,12 @@ fn toc(app: &mut App, ui: &mut Ui) {
 
 /// A page entry: title, with the manual's number when it differs.
 fn mark_row(app: &App, ui: &mut Ui, mark: &PageMark, selected: bool) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 31.0), Sense::click());
-    if selected {
+    let touch = theme::touch();
+    let height = if touch { 48.0 } else { 31.0 };
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+    if touch {
+        touch_card(ui, r, selected);
+    } else if selected {
         ui.painter().rect_filled(r, 0, theme::SERVICE);
         ui.painter()
             .rect_filled(Rect::from_min_size(r.min, vec2(4.0, r.height())), 0, theme::CURRENT);
@@ -731,9 +823,9 @@ fn mark_row(app: &App, ui: &mut Ui, mark: &PageMark, selected: bool) -> egui::Re
         pos2(r.min.x + 13.0, r.center().y),
         &mark.title,
         // The original lists pages in Arial.
-        theme::doc_font(15.0),
+        theme::doc_font(if touch { 17.0 } else { 15.0 }),
         if selected { Color32::WHITE } else { theme::PANEL_TEXT },
-        r.width() - 20.0,
+        r.width() - 28.0,
     );
     let manual = app
         .store
@@ -759,6 +851,30 @@ fn open_mark(app: &mut App, ctx: &egui::Context, mark: &PageMark) {
 /// A dark bar that folds a group of entries (such as "Today") open and shut.
 fn group_header(ui: &mut Ui, text: &str, id: egui::Id) -> bool {
     let mut open = ui.data_mut(|d| *d.get_temp_mut_or(id, true));
+    // The touch layout shows a group as a heading in Service Blue with a fold arrow.
+    if theme::touch() {
+        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::click());
+        ui.painter().text(
+            pos2(r.min.x + 12.0, r.center().y),
+            Align2::LEFT_CENTER,
+            text,
+            theme::ui_bold(17.0),
+            theme::SERVICE,
+        );
+        let c = pos2(r.max.x - 24.0, r.center().y);
+        let d = if open { -1.0 } else { 1.0 };
+        ui.painter().add(egui::Shape::convex_polygon(
+            vec![c + vec2(-6.0, -3.0 * d), c + vec2(6.0, -3.0 * d), c + vec2(0.0, 4.0 * d)],
+            theme::SERVICE,
+            Stroke::NONE,
+        ));
+        theme::named(&resp, egui::accesskit::Role::Button, text);
+        if resp.clicked() {
+            open = !open;
+            ui.data_mut(|d| d.insert_temp(id, open));
+        }
+        return open;
+    }
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width() - 14.0, 38.0), Sense::click());
     ui.painter().rect_filled(r, 0, theme::GROUP);
     ui.painter().text(
@@ -931,19 +1047,22 @@ fn notes(app: &mut App, ui: &mut Ui) {
         }
         for &i in &list {
             let n = &app.store.notes[i];
+            let height = if theme::touch() { 60.0 } else { 48.0 };
             let (r, resp) =
-                ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::click());
+                ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
             let on = selected == Some(i);
             if !ui.is_rect_visible(r) {
                 keys::reached(&resp);
                 continue;
             }
-            if on {
+            if theme::touch() {
+                touch_card(ui, r, on);
+            } else if on {
                 ui.painter().rect_filled(r, 0, theme::SERVICE);
             } else if resp.hovered() {
                 ui.painter().rect_filled(r, 0, theme::HOVER);
             }
-            if on {
+            if on && !theme::touch() {
                 ui.painter().rect_filled(
                     Rect::from_min_size(r.min + vec2(2.0, 3.0), vec2(4.0, r.height() - 6.0)),
                     0,
@@ -952,7 +1071,7 @@ fn notes(app: &mut App, ui: &mut Ui) {
             }
             theme::elided(
                 ui.painter(),
-                pos2(r.min.x + 13.0, r.min.y + 14.0),
+                pos2(r.min.x + 16.0, r.min.y + if theme::touch() { 18.0 } else { 14.0 }),
                 &n.title,
                 if on { theme::ui_bold(15.0) } else { theme::ui_font(15.0) },
                 if on { Color32::WHITE } else { theme::PANEL_TEXT },
@@ -960,7 +1079,7 @@ fn notes(app: &mut App, ui: &mut Ui) {
             );
             theme::elided(
                 ui.painter(),
-                pos2(r.min.x + 13.0, r.min.y + 34.0),
+                pos2(r.min.x + 16.0, r.min.y + if theme::touch() { 42.0 } else { 34.0 }),
                 &n.text.replace('\n', " "),
                 theme::ui_font(14.0),
                 if on { theme::TEXT_FOLDER } else { theme::PANEL_SOFT },

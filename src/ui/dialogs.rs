@@ -39,6 +39,8 @@ pub enum Dialog {
     },
     Settings,
     PrintOptions,
+    /// The parts cart, shown as a page of its own in the touch layout.
+    Cart,
     About,
     ReleaseNotes,
     /// Something to tell the person, until they press OK.
@@ -478,7 +480,16 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let mut open_manual = false;
     let screen = ctx.content_rect().size();
     let width = |w: f32| w.min(screen.x - 60.0);
-    let modal = egui::Modal::new(egui::Id::unique("dialog")).show(ctx, |ui| match &mut dialog {
+    // The touch layout does not shrink the window for the keyboard. A box with
+    // something to type in goes to the top of the window while it is up.
+    let id = egui::Id::unique("dialog");
+    let mut modal = egui::Modal::new(id);
+    if app.touch.keyboard > 0.0 {
+        modal = modal.area(
+            egui::Modal::default_area(id).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 12.0)),
+        );
+    }
+    let modal = modal.show(ctx, |ui| match &mut dialog {
         Dialog::Help => {
             ui.set_width(width(560.0));
             ui.heading("How to use this reader");
@@ -705,6 +716,19 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 ui.label("Display in-line figures");
                 app.dirty |= ui.checkbox(&mut app.store.figures_inline, "").changed();
                 ui.end_row();
+                // Only where there is a touch layout to choose.
+                if app.touch_offered() {
+                    ui.label("Interface");
+                    let mut desktop = app.store.desktop_interface;
+                    ui.horizontal(|ui| {
+                        ui.radio_value(&mut desktop, false, "Touch");
+                        ui.radio_value(&mut desktop, true, "Desktop");
+                    });
+                    if desktop != app.store.desktop_interface {
+                        super::touch::set_interface(app, ctx, desktop);
+                    }
+                    ui.end_row();
+                }
             });
             ui.add_space(10.0);
             if ui.button("Close").clicked() {
@@ -741,6 +765,14 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     keep = false;
                 }
             });
+        }
+        Dialog::Cart => {
+            ui.set_width(width(840.0));
+            app.cart_popup(ui);
+            ui.add_space(8.0);
+            if ui.button("Close").clicked() {
+                keep = false;
+            }
         }
         Dialog::About => {
             ui.set_width(width(420.0));

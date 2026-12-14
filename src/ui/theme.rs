@@ -62,6 +62,38 @@ pub const SPOT: Color32 = Color32::from_rgba_premultiplied(0, 77, 0, 77);
 pub const SPOT_HOVER: Color32 = Color32::from_rgba_premultiplied(77, 50, 0, 77);
 pub const SPOT_CHOSEN: Color32 = Color32::from_rgba_premultiplied(0, 0, 77, 77);
 
+// ---- The touch interface ----
+
+/// Writing on light surfaces (the brand's near-black navy).
+pub const INK: Color32 = Color32::from_rgb(0x0A, 0x16, 0x30);
+/// What the page is dimmed with behind a drawer or sheet (Night Blue, half solid).
+pub const DIMMING: Color32 = Color32::from_rgba_premultiplied(0x04, 0x0F, 0x25, 0x80);
+/// The search field in the top bar.
+pub const PILL: Color32 = Color32::WHITE;
+/// Cards and rows that lie on Mist.
+pub const CARD: Color32 = Color32::WHITE;
+/// The chosen callout of a drawing in the touch interface: Service Blue, a third
+/// solid, inside a Service Blue edge.
+pub const SPOT_CHOSEN_TOUCH: Color32 = Color32::from_rgba_premultiplied(4, 19, 47, 0x55);
+pub const SPOT_CHOSEN_EDGE: Color32 = SERVICE;
+/// The swoop on the Home header: silver under red.
+pub const SWOOP_RED: Color32 = SIGNAL;
+pub const SWOOP_SILVER: Color32 = SILVER;
+
+/// Set while the touch layout is drawn: a few shared drawing routines (the
+/// callout colour of a drawing) look different in it.
+static TOUCH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Tells the shared drawing routines whether the touch layout is on.
+pub fn set_touch(on: bool) {
+    TOUCH.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// True while the touch layout is on.
+pub fn touch() -> bool {
+    TOUCH.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 // ---- Fonts ----
 
 /// The font for menus, buttons and other program text.
@@ -227,6 +259,20 @@ pub enum Icon {
     TabList,
     Share,
     Tray,
+    /// An arrow pointing left: back out of a page.
+    Left,
+    /// Three lines: opens the drawer.
+    Menu,
+    Home,
+    Gear,
+    /// Books on a shelf: the library.
+    Library,
+    /// Corners pointing outwards: show a drawing full screen.
+    Expand,
+    /// Three dots: the sheet of page actions.
+    More,
+    /// Two squares, one behind the other: the open tabs.
+    Tabs,
 }
 
 /// Draws an arc of a circle as a polyline.
@@ -474,6 +520,50 @@ pub fn paint_icon(p: &Painter, icon: Icon, rect: Rect, color: Color32) {
             p.rect_filled(Rect::from_two_pos(at(-7.0, -9.0), at(-2.0, 9.0)), 0, color);
             p.rect_filled(Rect::from_two_pos(at(2.0, -9.0), at(7.0, 9.0)), 0, color);
         }
+        Icon::Left => {
+            line(at(-9.0, 0.0), at(10.0, 0.0));
+            poly(vec![at(-1.0, -8.0), at(-9.0, 0.0), at(-1.0, 8.0)]);
+        }
+        Icon::Menu => {
+            for y in [-7.0, 0.0, 7.0] {
+                line(at(-9.0, y), at(9.0, y));
+            }
+        }
+        Icon::Home => {
+            poly(vec![at(-10.0, 0.0), at(0.0, -9.0), at(10.0, 0.0)]);
+            poly(vec![at(-7.0, -2.0), at(-7.0, 9.0), at(7.0, 9.0), at(7.0, -2.0)]);
+            line(at(-2.5, 9.0), at(-2.5, 3.0));
+            line(at(2.5, 9.0), at(2.5, 3.0));
+            line(at(-2.5, 3.0), at(2.5, 3.0));
+        }
+        Icon::Gear => {
+            p.circle_stroke(c, 4.0 * s, st);
+            for i in 0..8 {
+                let a = i as f32 * std::f32::consts::FRAC_PI_4;
+                let d = vec2(a.cos(), a.sin());
+                p.line_segment([c + d * 7.5 * s, c + d * 11.0 * s], Stroke::new(3.2 * s, color));
+            }
+            p.circle_stroke(c, 7.5 * s, st);
+        }
+        Icon::Library => {
+            boxed(at(-10.0, -9.0), at(-4.0, 9.0), 0);
+            boxed(at(-3.0, -9.0), at(3.0, 9.0), 0);
+            poly(vec![at(5.0, -8.0), at(10.5, -6.5), at(6.0, 9.0), at(0.5, 7.5)]);
+        }
+        Icon::Expand => {
+            for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+                poly(vec![at(sx * 4.0, sy * 10.0), at(sx * 10.0, sy * 10.0), at(sx * 10.0, sy * 4.0)]);
+            }
+        }
+        Icon::More => {
+            for x in [-7.0, 0.0, 7.0] {
+                p.circle_filled(at(x, 0.0), 2.2 * s, color);
+            }
+        }
+        Icon::Tabs => {
+            boxed(at(-9.0, -5.0), at(5.0, 9.0), 1);
+            poly(vec![at(-5.0, -9.0), at(9.0, -9.0), at(9.0, 5.0)]);
+        }
         Icon::Folder => {
             poly(vec![
                 at(-11.0, -7.0),
@@ -524,7 +614,8 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, size: Vec2, color: Color32, tip: &st
 
 /// The outlined button used at the top of side panels.
 pub fn panel_button(ui: &mut Ui, text: &str, width: f32, enabled: bool) -> Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(width, 38.0), Sense::click());
+    let height = if touch() { 48.0 } else { 38.0 };
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     let hover = enabled && response.hovered();
     // "Next" is the action button; the others are outlined.
     let (fill, edge, ink) = match (enabled, text == "Next") {

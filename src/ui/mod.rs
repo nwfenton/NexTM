@@ -18,6 +18,8 @@ mod page;
 mod panels;
 /// Colours, fonts and icons.
 mod theme;
+/// The touch layout of the Android build.
+mod touch;
 /// Drawings, PDFs and videos in a pane or window.
 mod viewer;
 #[cfg(test)]
@@ -119,6 +121,9 @@ pub enum View {
 }
 
 pub struct Tab {
+    /// Tells this tab from the others for as long as the program runs (the
+    /// touch layout keeps a little picture of each page against it).
+    pub id: u64,
     pub place: Place,
     back: Vec<Place>,
     forward: Vec<Place>,
@@ -130,7 +135,9 @@ pub struct Tab {
 
 impl Tab {
     fn new(place: Place) -> Tab {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         Tab {
+            id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             place,
             back: Vec::new(),
             forward: Vec::new(),
@@ -201,6 +208,12 @@ pub struct Options {
     pub menu: Option<String>,
     /// Window size, to try out small screens.
     pub size: Option<[f32; 2]>,
+    /// Draw the touch layout on a computer too (it is always so on Android
+    /// unless the person chose the Desktop one).
+    pub touch: bool,
+    /// Start on this screen of the touch layout: home, library, tabs,
+    /// settings, sheet, help.
+    pub screen: Option<String>,
     /// Empty space above the menu bar, in points: on a phone the status bar
     /// (clock, battery) is drawn over the top of the window.
     pub top_inset: f32,
@@ -238,6 +251,8 @@ pub struct App {
     shot: Option<Shot>,
     start_doc: Option<String>,
     start_find: Option<String>,
+    /// Start with the page's first figure showing (for pictures of the touch layout).
+    start_figure: u8,
     pub quit: bool,
     /// Drawings shown in their own windows, and a number for the next one.
     popouts: Vec<viewer::Popout>,
@@ -257,6 +272,10 @@ pub struct App {
     held_menu: Option<String>,
     /// F10: put the keyboard on the menu bar.
     focus_menu: bool,
+    /// What belongs to the touch layout: its drawer, sheet and tab pictures.
+    pub touch: touch::TouchState,
+    /// The touch layout was asked for on a computer (`--touch`).
+    force_touch: bool,
 }
 
 impl App {
@@ -301,6 +320,11 @@ impl App {
             }),
             start_doc: options.doc,
             start_find: options.find,
+            start_figure: match options.screen.as_deref() {
+                Some("figure") => 1,
+                Some("figure-full") => 2,
+                _ => 0,
+            },
             quit: false,
             popouts: Vec::new(),
             popped: 0,
@@ -313,7 +337,13 @@ impl App {
             zoomed: 0.0,
             held_menu: options.menu.clone(),
             focus_menu: false,
+            touch: Default::default(),
+            force_touch: options.touch,
         };
+        // The touch layout starts with the page showing and the drawer shut.
+        if app.is_touch() {
+            app.panel = None;
+        }
         app.apply_zoom(ctx);
         if !app.store.practice_added {
             match crate::practice::install(&app.data_dir) {
@@ -338,6 +368,14 @@ impl App {
         if let Some(text) = options.search {
             app.search.set_text(&text);
             app.panel = Some(Panel::Search);
+        }
+        match options.screen.as_deref() {
+            Some("library") => app.touch.library = true,
+            Some("tabs") => app.touch.tabs = true,
+            Some("settings") => app.touch.settings = true,
+            Some("sheet") => app.touch.sheet = true,
+            Some("help") => app.touch.drawer = Some(touch::Section::Help),
+            _ => {}
         }
         match options.panel.as_deref() {
             Some("toc") => app.panel = Some(Panel::Toc),
@@ -438,7 +476,7 @@ impl App {
         self.errors.remove(path);
         self.load(ctx, path);
         self.go(ctx, Place::Page { manual: path.to_path_buf(), doc: String::new() }, Jump::Top);
-        if matches!(self.panel, None | Some(Panel::History)) {
+        if matches!(self.panel, None | Some(Panel::History)) && !self.is_touch() {
             self.panel = Some(Panel::Toc);
         }
     }
@@ -788,6 +826,13 @@ impl App {
                             state.resume(walk.clone());
                             if let Some(words) = self.start_find.take() {
                                 state.find_words(&words);
+                            }
+                            if self.start_figure > 0 {
+                                state.show_first_figure();
+                                if self.start_figure == 2 {
+                                    state.expand_figure();
+                                }
+                                self.start_figure = 0;
                             }
                             View::Page(Box::new(state))
                         } else {
@@ -1508,7 +1553,9 @@ impl App {
             library::show(self, ui);
             return;
         }
-        let head = Rect::from_min_size(full.min, vec2(full.width(), 49.0));
+        // The touch layout has its own title in the top bar, so no band here.
+        let touch = self.is_touch();
+        let head = Rect::from_min_size(full.min, vec2(full.width(), if touch { 0.0 } else { 49.0 }));
         let body = Rect::from_min_max(pos2(full.min.x, head.max.y), full.max);
         let title = match &self.tab().place {
             Place::Page { manual, doc } => match self.manuals.get(manual) {
@@ -1520,7 +1567,9 @@ impl App {
             },
             _ => self.tab_title(self.tab()),
         };
-        self.header(ui, head, &title);
+        if !touch {
+            self.header(ui, head, &title);
+        }
 
         let path = self.tab().place.manual().cloned().unwrap_or_default();
         let Some(manual) = self.manuals.get(&path).cloned() else {
@@ -1551,7 +1600,8 @@ impl App {
         };
 
         let mut actions = Vec::new();
-        let notes = self.notes_on_page().len();
+        // The touch layout lists a page's notes in the drawer, not in a tray.
+        let notes = if touch { 0 } else { self.notes_on_page().len() };
         let note_width = if notes == 0 {
             0.0
         } else if self.store.notes_tray_closed {
@@ -1958,8 +2008,15 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
         }
 
+        // The touch layout draws its own bars, drawer and page.
+        theme::set_touch(self.is_touch());
+        let touch_layout = self.is_touch();
+        if touch_layout {
+            touch::frame(self, root);
+        }
         // The fixed bars first (menu, toolbar, status line), then the side panel, then the page area.
         let bare = |fill: Color32| egui::Frame::new().fill(fill);
+        if !touch_layout {
         if self.top_inset > 0.0 {
             egui::Panel::top("top-inset")
                 .exact_size(self.top_inset)
@@ -2009,6 +2066,7 @@ impl eframe::App for App {
                 let rest = Rect::from_min_max(pos2(full.min.x, strip.max.y), full.max);
                 ui.scope_builder(UiBuilder::new().max_rect(rest), |ui| self.content(ui));
             });
+        }
 
         // Things that float over the window: dialogs, pop-out drawings and the short message.
         dialogs::show(self, &ctx);
@@ -2045,6 +2103,8 @@ impl eframe::App for App {
                 egui::Popup::close_all(&ctx);
             } else if self.dialog.is_some() {
                 self.dialog = None;
+            } else if self.is_touch() {
+                touch::back(self, &ctx);
             } else {
                 self.step_history(&ctx, false);
             }

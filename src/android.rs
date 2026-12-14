@@ -9,9 +9,6 @@ use std::sync::OnceLock;
 /// The Java machine and the running activity, kept from start-up.
 static HANDLES: OnceLock<(usize, usize)> = OnceLock::new();
 
-/// The name Android knows the app by (for its own settings page).
-const PACKAGE: &str = "org.nextm.app";
-
 /// The permission older Androids ask for to read the device's files.
 const READ_FILES: &str = "android.permission.READ_EXTERNAL_STORAGE";
 
@@ -80,7 +77,11 @@ pub fn open_all_files_settings() {
         let page = |env: &mut jni::JNIEnv, action: &str, with_app: bool| -> jni::errors::Result<()> {
             let action = env.new_string(action)?;
             let intent = if with_app {
-                let uri_text = env.new_string(format!("package:{PACKAGE}"))?;
+                let package = env
+                    .call_method(activity, "getPackageName", "()Ljava/lang/String;", &[])?
+                    .l()?;
+                let package: String = env.get_string(&package.into())?.into();
+                let uri_text = env.new_string(format!("package:{package}"))?;
                 let uri = env
                     .call_static_method(
                         "android/net/Uri",
@@ -117,4 +118,37 @@ pub fn open_all_files_settings() {
         }
         Ok(())
     });
+}
+
+/// How tall the on-screen keyboard is right now, in pixels (0 when it is
+/// not showing or Android cannot say). The window is not resized for the
+/// keyboard; the touch interface lifts what is being typed into above it.
+pub fn keyboard_height() -> f32 {
+    with_java(|env, activity| {
+        let sdk = env.get_static_field("android/os/Build$VERSION", "SDK_INT", "I")?.i()?;
+        if sdk < 30 {
+            return Ok(0.0);
+        }
+        let window = env
+            .call_method(activity, "getWindow", "()Landroid/view/Window;", &[])?
+            .l()?;
+        let decor = env
+            .call_method(&window, "getDecorView", "()Landroid/view/View;", &[])?
+            .l()?;
+        let insets = env
+            .call_method(&decor, "getRootWindowInsets", "()Landroid/view/WindowInsets;", &[])?
+            .l()?;
+        if insets.is_null() {
+            return Ok(0.0);
+        }
+        let ime = env
+            .call_static_method("android/view/WindowInsets$Type", "ime", "()I", &[])?
+            .i()?;
+        let found = env
+            .call_method(&insets, "getInsets", "(I)Landroid/graphics/Insets;", &[JValue::Int(ime)])?
+            .l()?;
+        let bottom = env.get_field(&found, "bottom", "I")?.i()?;
+        Ok(bottom.max(0) as f32)
+    })
+    .unwrap_or(0.0)
 }
