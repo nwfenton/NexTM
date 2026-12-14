@@ -152,3 +152,19 @@ pub fn keyboard_height() -> f32 {
     })
     .unwrap_or(0.0)
 }
+
+/// Asks Android not to move or resize the window when the keyboard comes up
+/// ("adjust nothing"). The manifest cannot say this for a native activity, so
+/// it is asked for at start-up; if Android refuses (this runs off the main
+/// thread) the window behaves as it did, and the touch layout still keeps
+/// what is typed in above the keyboard.
+pub fn keep_window_still() {
+    let _ = with_java(|env, activity| {
+        let window = env
+            .call_method(activity, "getWindow", "()Landroid/view/Window;", &[])?
+            .l()?;
+        // SOFT_INPUT_ADJUST_NOTHING
+        env.call_method(&window, "setSoftInputMode", "(I)V", &[JValue::Int(0x30)])?;
+        Ok(())
+    });
+}

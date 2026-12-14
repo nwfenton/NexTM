@@ -44,6 +44,7 @@ pub mod xml;
 #[no_mangle]
 fn android_main(app: winit::platform::android::activity::AndroidApp) {
     android::init(app.vm_as_ptr(), app.activity_as_ptr());
+    android::keep_window_still();
     // The system's temporary folder is not open to an app: work files go in its own.
     if let Some(dir) = app.internal_data_path() {
         export::set_scratch_dir(dir.join("cache"));

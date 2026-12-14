@@ -822,6 +822,7 @@ fn drawer(app: &mut App, ctx: &egui::Context) {
             rail_buttons(app, ui, rail, section);
             ui.scope_builder(UiBuilder::new().max_rect(panel).id_salt("touch-drawer-panel"), |ui| {
                 ui.set_clip_rect(panel.intersect(screen));
+                // While the drawer slides shut there is nothing to draw in it.
                 match section {
                     Some(Section::Panel(p)) => {
                         app.panel = Some(p);
@@ -1188,7 +1189,8 @@ fn home(app: &mut App, ui: &mut Ui) {
     let left = body.center().x - width / 2.0;
     ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-            let origin = pos2(left, body.min.y);
+            // Measured from the top of what scrolls, so that it moves with it.
+            let origin = pos2(left, ui.max_rect().min.y);
             let mut y = 22.0;
             if !app.touch.about_closed {
                 heading(ui, origin + vec2(4.0, y + 14.0), "About NexTM");
@@ -1414,7 +1416,7 @@ fn settings(app: &mut App, ui: &mut Ui) {
     let width = (full.width() - 32.0).min(760.0);
     let left = full.center().x - width / 2.0;
     egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-        let origin = pos2(left, full.min.y);
+        let origin = pos2(left, ui.max_rect().min.y);
         let mut y = 12.0;
         let cardrow = |ui: &mut Ui, y: &mut f32, rows: usize| -> Vec<Rect> {
             let all = Rect::from_min_size(origin + vec2(0.0, *y), vec2(width, rows as f32 * 56.0));
