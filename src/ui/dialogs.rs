@@ -791,6 +791,17 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             ui.add_space(6.0);
             for (version, changes) in [
                 (
+                    "1.1",
+                    &[
+                        "Android: a Touch interface, the default there: a top bar, a bottom bar, a drawer, a page of tabs with pictures, a sheet of page actions and a settings page.",
+                        "Choose Touch or Desktop under Settings, Interface, with nothing lost when you switch.",
+                        "A figure takes the left half of the screen and can be expanded to the whole page.",
+                        "Find on page along the bottom, above the keyboard.",
+                        "Android is held sideways for now.",
+                        "Security hardening of the files NexTM reads and writes.",
+                    ][..],
+                ),
+                (
                     "1.0",
                     &[
                         "Troubleshooting walks through a manual's fault trees and the maintenance allocation chart is set out as a table.",

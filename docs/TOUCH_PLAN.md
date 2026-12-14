@@ -1,7 +1,8 @@
-# Touch interface for Android: plan (waiting for approval)
+# Touch interface for Android: plan and decisions
 
-Nothing has been changed yet. This plan comes from looking at all 16 reference
-pictures (01, 02, 04 to 17; there is no 03), the brand sheet, and the current code.
+This plan comes from looking at all 16 reference pictures (01, 02, 04 to 17; there
+is no 03), the brand sheet, and the code. **It was approved with the changes in
+section 5, and built (version 1.1.0).**
 
 ## 1. How it will be built
 
@@ -28,10 +29,9 @@ pictures (01, 02, 04 to 17; there is no 03), the brand sheet, and the current co
 |---|---|
 | Top bar (menu, title, WP number, search, tab count) | Night Blue bar, 64 dp, as described; the search pill searches the whole manual and opens the Search panel with the results |
 | Bottom bar (back, forward, Next, ...) | Night Blue bar, 48 dp. "Next:" is the next page in the contents |
-| Drawer with icon rail | Slides over a dimmed page. Rail: Home, Library, Contents, History, Search, Bookmarks, Notes; Settings and Help at the bottom. Red bar marks the open section |
-| Bookmarks (new for NexTM) | A saved place in a manual (manual, page, scroll position, a name). Stored with the other settings. Not in NexTM today, so this is new |
+| Drawer with icon rail | Slides over a dimmed page. Rail: Home, Library, Contents, History, Search, Notes; Settings and Help at the bottom. Red bar marks the open section |
 | Settings page | Back arrow; cards: Interface, Display graphics (inline or link), Open web links (in NexTM or system), Days to keep history, plus Text size and Print options |
-| "..." sheet | Find on page, New note, Change configuration, New bookmark, Active Configuration link, Settings, plus the NexTM features below |
+| "..." sheet | Find on page, New note, Change configuration, Make a PDF, Active Configuration link, Settings, plus the NexTM features below |
 | Tabs page | Grid of live thumbnails, X on each, Close All, +, Done |
 
 ### Features the reference does not show
@@ -69,7 +69,17 @@ pictures (01, 02, 04 to 17; there is no 03), the brand sheet, and the current co
 4. **Docs and release notes** (User Manual, Release Notes 1.1).
 5. **APK, adb install -r, pictures of every screen beside its reference.**
 
-## 4. Questions before I start (my proposal is in bold)
+## 5. Decisions (the person's answers, which replace the proposals in section 4)
+
+* Work from the security fixes, merged first (merge commit 265157c); `touch-ui` branches from there.
+* The public demo dataset is `the public demo dataset`; tablet and screen tests use it and the practice manual only.
+* **Landscape is forced for now** (`orientation = "landscape"` in the Android metadata). Portrait and phones come later.
+* **The callout is harmonised with the brand** in Touch: Service Blue, a third solid, with a 2.5-point Service Blue edge (`SPOT_CHOSEN_TOUCH`). Other hotspots keep their colours.
+* **No change to fonts.**
+* **No resizing for the keyboard.** The window keeps its size; Android's keyboard height is read (`android::keyboard_height`) and the find bar and dialogs are lifted above it.
+* **No bookmarks.** Not on the rail, not in the sheet.
+
+## 4. Questions asked before starting (my proposals are in bold; superseded by section 5 where they differ)
 
 1. **Branch from where?** The security fixes are on `security/hardening` and are not
    merged. **Branch `touch-ui` from there, so the tablet gets both.**

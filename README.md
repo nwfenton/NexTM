@@ -96,9 +96,9 @@ description of its purpose, so you can read the code from the top. The
 
 ## Status
 
-This is version **1.0.0**. Known limits:
+This is version **1.1.0**. Known limits:
 
-* The Android build has not been run on a device, and Linux has not been tried.
+* The Android build has been tried on one tablet only (held sideways; portrait and phones come later), and Linux has not been tried.
 * NexTM does not run automated diagnostics (they need test equipment on the
   vehicle) or open the original reader's author tools.
 * How it behaves against the running original has not been measured. It was

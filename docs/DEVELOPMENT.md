@@ -119,12 +119,38 @@ the library directly.
 | `ui/page.rs` | Draws a page of a manual and handles clicks on it. |
 | `ui/viewer.rs` | The drawing, PDF and video pane. |
 | `ui/dialogs.rs` | Pop-up windows, including NexTM's own file list. |
+| `ui/touch.rs` | The Touch layout (Android's default): top and bottom bars, drawer, page of tabs, sheet, start page, library, settings. Draws from the same `App` state as the Desktop layout; see below. |
 | `ui/manual_view.rs` | Shows the built-in user manual. |
 | `ui/keys.rs` | Keyboard control: which part of the window has focus and what the keys do. |
 | `ui/theme.rs` | Colours, fonts, icons, pop-up list style. |
 | `ui/clicks.rs` | Tests that drive the window as a person would (test-only). |
 | `printout.rs` | Makes the PDF of a page. |
-| `android.rs` | Android-only calls (access to files). |
+| `android.rs` | Android-only calls (access to files, the keyboard's height). |
+
+#### Two layouts, one program
+
+`App::ui` in `ui/mod.rs` draws either the Desktop layout (menu bar, toolbar, tab
+strip, side panel, status line) or, when `App::is_touch()`, `touch::frame`. Both read
+the same state (`tabs`, `store`, `search`, `notes`, `manuals`) and call the same
+code for pages, panels and dialogs, so switching loses nothing. Rules for keeping
+it that way:
+
+* The Touch layout only exists where `touch_offered()` is true: on Android, or on
+  a computer started with `--touch`. Without it, nothing about Touch is reachable
+  and the Desktop layout is drawn exactly as before.
+* The choice is `store.desktop_interface` (false = Touch), saved with the other
+  settings, and changed with `touch::set_interface`.
+* Shared drawing code that must differ in Touch (row height, the callout colour of
+  a drawing, find bar placement) asks `theme::touch()`. It is set once per frame and
+  is per-thread, so tests that run side by side do not disturb each other.
+* Colour comes only from `theme.rs`; layout code names constants.
+* Pictures of tabs (`touch.rs`) are taken from the screen, kept as textures in
+  memory, and never written to disk (manuals can be controlled material).
+* The soft keyboard does not resize the window. `android::keyboard_height` reports
+  how tall it is, and the find bar and dialogs are lifted above it.
+* To look at the Touch layout on a computer, use `--touch` with `--size 1506x941`
+  and `--screen home|library|tabs|settings|sheet|help|figure|figure-full`, then
+  `--screenshot FILE.png`, on the practice manual or a public demo manual only.
 
 `MECHANICS.md` (and the matching `mechanics.json`) records how the original
 reader behaves: the rules and numbers NexTM follows, with where each was found.

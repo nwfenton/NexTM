@@ -384,9 +384,9 @@ the next step appears.
 
 ## 13. Tablets and phones (Android)
 
-NexTM for Android is the same program. The layout is made for a tablet, with
-the contents and the page side by side; on a narrow phone screen, the side panel
-takes the whole width.
+NexTM for Android is the same program. It starts in the **Touch** interface,
+described below. The screen is held sideways (landscape); other directions
+come later.
 
 * **Installing.** Copy `NexTM-android-arm64.apk` to the device and open it, or
   install it from a computer with `adb install -r NexTM-android-arm64.apk`.
@@ -399,9 +399,65 @@ takes the whole width.
   see the files, press **Allow access to files**. On Android 11 and newer this
   opens the settings page "All files access": switch it on for NexTM and come
   back. On Android 10 and older a permission box appears instead.
-* **Touch.** Tap to click, press and hold for the right-click menu, and pinch or
-  use the + and − buttons to zoom a drawing. The **Back** key goes back a page.
-* The menu bar sits below the status bar at the top of the screen.
+* **Touch.** Tap to click, press and hold for the right-click menu, and pinch
+  or drag a drawing to zoom and move it (double-tap puts it back).
+
+### The Touch interface
+
+The Touch interface is laid out for a finger: everything you tap is at least
+a finger wide, and the page has the whole width of the screen.
+
+* **Top bar.** The menu button (three lines) opens the drawer. Next to it are the
+  title of the page and its work package number. At the right are the **Search**
+  field, which opens the search in the drawer, and the **Tabs** button, which
+  shows how many tabs are open.
+* **Page.** Directly under the top bar. A control marking such as CUI always stays
+  at the top of a page.
+* **Bottom bar.** **Back** and **Forward** (dimmed when there is nowhere to go),
+  **Next: …** in the middle, which goes to the next page in the contents, and the
+  **…** button, which opens the sheet.
+* **The drawer.** A strip of buttons on the left and a panel beside it. From the
+  top: **Home**, **Library**, **Table of Contents**, **History**, **Search**,
+  **Notes**; at the bottom **Help** and **Settings**. The red marker shows the
+  open section. Tap the dimmed page, swipe the drawer to the left, or press Back
+  to close it. Choosing a page closes it. In **Notes**, the red **+** makes a new
+  note and the share button imports or exports notes.
+* **The sheet** (the **…** button). **Find on page**, **Create a new note**,
+  **Change current configuration**, **Make a PDF of this page**, and the
+  **Active Configuration** link. Under them: **Parts cart** (once something is in
+  it), **Parts list (spreadsheet)** on a page that has parts, **All files in this
+  package**, and **Print options**. **Settings** is at the bottom right. Drag the
+  sheet down or tap outside it to close it.
+* **Find on page.** The bar sits along the bottom: **Close**, the words, how many
+  matches, and up and down arrows. The matches are marked in the text. The
+  keyboard comes up over the bottom of the screen; the window is not resized, and
+  the bar is lifted above the keyboard.
+* **Tabs.** Tap the Tabs button for a card for each tab, with a picture of its
+  page (including its control marking). The current tab has a blue frame. Tap a
+  card to go there, the **×** to close it. **Close All**, the red **+** (new tab)
+  and **Done** are at the bottom. The pictures are kept only while NexTM runs and
+  are never saved.
+* **Figures.** Tapping a figure link puts the drawing on the left half of the
+  screen, with its title, an **expand** button and a **×**, and the text on the
+  right half, which scrolls on its own. The callout you asked for is outlined in
+  blue on the drawing. **Expand** gives the drawing the whole page; its **×** goes
+  back to the halves, and the next **×** puts the drawing away.
+* **Home** has a note about NexTM (which you can put away), **Browse…** to add a
+  manual, your library and your recent pages. **Library** is a card for every
+  manual, and the red **+** adds one; press and hold a card for the menu.
+* **Settings** is a full page: **Interface** (Touch or Desktop), how figures are
+  shown, page text size, the size of buttons and lists, how long history is kept,
+  and buttons for your name on notes, print options and this manual.
+* **Back.** The Back key closes, in turn, the sheet, the drawer, the find bar, a
+  full-screen drawing, the drawing beside the text, and last goes back a page.
+
+### Choosing between Touch and Desktop
+
+**Settings → Interface** (or **View → Interface** and **Edit → User Settings** in
+the Desktop interface) switches at once. Nothing is lost: the open manual, tabs,
+pages, history, search and cart stay as they are. NexTM remembers the choice.
+The Desktop interface is the same as on Windows; it is small for a finger but
+has the menus and keyboard shortcuts.
 
 ## 14. What NexTM does not do
 
@@ -409,5 +465,5 @@ takes the whole width.
 * It does not change, repair or re-save your manual files.
 * A few very old or rare drawing formats are not drawn; Properties tells you
   which file is the problem.
-* The Linux version has been built but not yet tried, and the Android version has
-  not yet been tried on a device.
+* The Linux version has been built but not yet tried. The Touch interface is laid
+  out for a tablet held sideways; a phone, or a tablet held upright, comes later.
