@@ -93,6 +93,7 @@
     {"name": "parts table columns", "group": "parts lists", "value": "60, SMR to fit, 135, 60, 140, rest, 50, 100", "unit": "css px", "source": "IADS.Legacy.RenderingAssets.Embedded 40051C style sheet ._parts_list"},
     {"name": "sheet shown by the manual's own number", "group": "figures", "value": "subfig/@sheet of subfig/@totalsheets", "source": "a large package figure 5-1 (sheets 2.1, 4.1, ... between whole numbers)"},
     {"name": "included entity file read in the text", "group": "pages", "value": "&name; replaced by the file's content when name is declared SYSTEM", "source": "a vehicle package troubleshooting pages (warnings)"},
+    {"name": "Greek letters and signs written as names", "group": "pages", "value": "&Sigma; &alpha; &beta; &plus; &dash; and the ISO and HTML name sets are drawn as the character", "source": "a large package contents file and pages (names found in the text; the original draws the character)"},
     {"name": "choice with no applicability of its own", "group": "configuration", "value": "kept as @<group>/<label>", "source": "a vehicle package dataset (Select Vehicle Platform)"},
     {"name": "maintenance chart columns", "group": "pages", "value": "group, component, function, C, F, H, D, tools, remarks", "source": "a large package chart style sheet (macwp)"},
     {"name": "Android file list row height", "group": "android", "value": 46, "unit": "points", "estimated": true}

@@ -194,9 +194,67 @@ fn named_entity(name: &str) -> Option<&'static str> {
         "acute" => "´",
         "iexcl" => "¡",
         "eacute" => "é",
-        _ => return None,
+        _ => return LONG_LIST.iter().find(|(n, _)| *n == name).map(|(_, v)| *v),
     })
 }
+
+/// More names a manual may use: Greek letters (the HTML names such as `Sigma`, `alpha`
+/// and `beta`, and the older `sgr`/`Sgr` style), arrows, mathematical signs, and the
+/// accented letters of Western European languages. Checked after the short list above.
+const LONG_LIST: &[(&str, &str)] = &[
+    // Greek capitals.
+    ("Alpha", "Α"), ("Beta", "Β"), ("Gamma", "Γ"), ("Epsilon", "Ε"), ("Zeta", "Ζ"),
+    ("Eta", "Η"), ("Theta", "Θ"), ("Iota", "Ι"), ("Kappa", "Κ"), ("Lambda", "Λ"),
+    ("Mu", "Μ"), ("Nu", "Ν"), ("Xi", "Ξ"), ("Omicron", "Ο"), ("Pi", "Π"), ("Rho", "Ρ"),
+    ("Sigma", "Σ"), ("Tau", "Τ"), ("Upsilon", "Υ"), ("Phi", "Φ"), ("Chi", "Χ"), ("Psi", "Ψ"),
+    // Greek small letters.
+    ("alpha", "α"), ("beta", "β"), ("gamma", "γ"), ("delta", "δ"), ("epsilon", "ε"),
+    ("zeta", "ζ"), ("eta", "η"), ("theta", "θ"), ("iota", "ι"), ("kappa", "κ"),
+    ("lambda", "λ"), ("nu", "ν"), ("xi", "ξ"), ("omicron", "ο"), ("rho", "ρ"),
+    ("sigmaf", "ς"), ("sigma", "σ"), ("tau", "τ"), ("upsilon", "υ"), ("phi", "φ"),
+    ("chi", "χ"), ("psi", "ψ"), ("omega", "ω"), ("thetasym", "ϑ"), ("upsih", "ϒ"),
+    ("piv", "ϖ"), ("epsi", "ε"), ("epsiv", "ε"), ("thetav", "ϑ"), ("phiv", "ϕ"),
+    ("phis", "φ"), ("sigmav", "ς"), ("rhov", "ϱ"), ("kappav", "ϰ"),
+    // The older Greek names: `agr` is alpha, `Agr` is Alpha, and so on.
+    ("agr", "α"), ("bgr", "β"), ("ggr", "γ"), ("dgr", "δ"), ("egr", "ε"), ("zgr", "ζ"),
+    ("eegr", "η"), ("thgr", "θ"), ("igr", "ι"), ("kgr", "κ"), ("lgr", "λ"), ("mgr", "μ"),
+    ("ngr", "ν"), ("xgr", "ξ"), ("ogr", "ο"), ("pgr", "π"), ("rgr", "ρ"), ("sgr", "σ"),
+    ("tgr", "τ"), ("ugr", "υ"), ("phgr", "φ"), ("khgr", "χ"), ("psgr", "ψ"), ("ohgr", "ω"),
+    ("Agr", "Α"), ("Bgr", "Β"), ("Ggr", "Γ"), ("Dgr", "Δ"), ("Egr", "Ε"), ("Zgr", "Ζ"),
+    ("EEgr", "Η"), ("THgr", "Θ"), ("Igr", "Ι"), ("Kgr", "Κ"), ("Lgr", "Λ"), ("Mgr", "Μ"),
+    ("Ngr", "Ν"), ("Xgr", "Ξ"), ("Ogr", "Ο"), ("Pgr", "Π"), ("Rgr", "Ρ"), ("Sgr", "Σ"),
+    ("Tgr", "Τ"), ("Ugr", "Υ"), ("PHgr", "Φ"), ("KHgr", "Χ"), ("PSgr", "Ψ"), ("OHgr", "Ω"),
+    // Signs and arrows.
+    ("plus", "+"), ("dash", "-"), ("harr", "↔"), ("lArr", "⇐"), ("rArr", "⇒"), ("hArr", "⇔"),
+    ("uArr", "⇑"), ("dArr", "⇓"), ("crarr", "↵"), ("lowast", "∗"), ("radic", "√"),
+    ("infin", "∞"), ("asymp", "≈"), ("equiv", "≡"), ("sum", "∑"), ("prod", "∏"),
+    ("part", "∂"), ("nabla", "∇"), ("int", "∫"), ("there4", "∴"), ("sim", "∼"),
+    ("cong", "≅"), ("prop", "∝"), ("perp", "⊥"), ("ang", "∠"), ("and", "∧"), ("or", "∨"),
+    ("cap", "∩"), ("cup", "∪"), ("sub", "⊂"), ("sup", "⊃"), ("sube", "⊆"), ("supe", "⊇"),
+    ("empty", "∅"), ("isin", "∈"), ("notin", "∉"), ("forall", "∀"), ("exist", "∃"),
+    ("lang", "⟨"), ("rang", "⟩"), ("laquo", "«"), ("raquo", "»"), ("lsaquo", "‹"),
+    ("rsaquo", "›"), ("sbquo", "‚"), ("bdquo", "„"), ("dagger", "†"), ("Dagger", "‡"),
+    ("permil", "‰"), ("euro", "€"), ("yen", "¥"), ("curren", "¤"), ("brvbar", "¦"),
+    ("ordm", "º"), ("ordf", "ª"), ("macr", "¯"), ("uml", "¨"), ("cedil", "¸"),
+    ("shy", "\u{ad}"), ("circ", "ˆ"), ("tilde", "˜"), ("fnof", "ƒ"), ("oline", "‾"),
+    ("frasl", "⁄"), ("loz", "◊"), ("spades", "♠"), ("clubs", "♣"), ("hearts", "♥"),
+    ("diams", "♦"), ("hearts", "♥"), ("not", "¬"), ("frac13", "⅓"), ("frac23", "⅔"),
+    ("frac18", "⅛"), ("frac38", "⅜"), ("frac58", "⅝"), ("frac78", "⅞"),
+    // Accented letters.
+    ("Agrave", "À"), ("Aacute", "Á"), ("Acirc", "Â"), ("Atilde", "Ã"), ("Auml", "Ä"),
+    ("Aring", "Å"), ("AElig", "Æ"), ("Ccedil", "Ç"), ("Egrave", "È"), ("Eacute", "É"),
+    ("Ecirc", "Ê"), ("Euml", "Ë"), ("Igrave", "Ì"), ("Iacute", "Í"), ("Icirc", "Î"),
+    ("Iuml", "Ï"), ("ETH", "Ð"), ("Ntilde", "Ñ"), ("Ograve", "Ò"), ("Oacute", "Ó"),
+    ("Ocirc", "Ô"), ("Otilde", "Õ"), ("Ouml", "Ö"), ("Oslash", "Ø"), ("Ugrave", "Ù"),
+    ("Uacute", "Ú"), ("Ucirc", "Û"), ("Uuml", "Ü"), ("Yacute", "Ý"), ("THORN", "Þ"),
+    ("szlig", "ß"), ("agrave", "à"), ("aacute", "á"), ("acirc", "â"), ("atilde", "ã"),
+    ("auml", "ä"), ("aring", "å"), ("aelig", "æ"), ("ccedil", "ç"), ("egrave", "è"),
+    ("ecirc", "ê"), ("euml", "ë"), ("igrave", "ì"), ("iacute", "í"), ("icirc", "î"),
+    ("iuml", "ï"), ("eth", "ð"), ("ntilde", "ñ"), ("ograve", "ò"), ("oacute", "ó"),
+    ("ocirc", "ô"), ("otilde", "õ"), ("ouml", "ö"), ("oslash", "ø"), ("ugrave", "ù"),
+    ("uacute", "ú"), ("ucirc", "û"), ("uuml", "ü"), ("yacute", "ý"), ("thorn", "þ"),
+    ("yuml", "ÿ"), ("iquest", "¿"),
+];
 
 /// Writes `s` to `out` with every `&...;` replaced: numbers, built-in names, then the
 /// page's own text entities (which may use each other, up to a few levels deep). Unknown
@@ -632,6 +690,19 @@ mod tests {
         assert!(warning.find("icon-set").and_then(|i| i.attr("boardno")).is_some());
         assert!(doc.entities.contains_key("pic"));
         assert_eq!(text_of(doc.root.find("para").unwrap()), "Fish & chips");
+    }
+
+    #[test]
+    fn greek_letters_and_signs_are_written_out() {
+        let doc = parse(
+            "<d><p>&Sigma;P and &Delta;T &alpha; &beta; &Alpha; &sgr; &plus; &dash; &harr;</p></d>",
+            &|_| None,
+        );
+        let text = text_of(doc.root.find("p").unwrap());
+        assert_eq!(text, "ΣP and ΔT α β Α σ + - ↔");
+        // Names in the contents list are written as attributes.
+        let doc = parse("<d><tocEntry title=\"&Sigma;F and &beta;\"/></d>", &|_| None);
+        assert_eq!(doc.root.find("tocEntry").unwrap().attr("title"), Some("ΣF and β"));
     }
 
     #[test]
