@@ -431,10 +431,9 @@ impl Dtd {
     }
 }
 
-/// Parse `src`. `load` fetches included entity files by the path written in the DTD.
-
 // ---- The parser ----
 
+/// Parse `src`. `load` fetches included entity files by the path written in the DTD.
 pub fn parse(src: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Doc {
     parse_inner(src, load, Dtd::default(), 0)
 }
