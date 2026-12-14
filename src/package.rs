@@ -151,7 +151,10 @@ impl Package {
                     uncompressed: pf.child_text("UncompressedLength").parse().unwrap_or(0),
                     is_dataset: pf.child_text("IsDatasetFile") == "true",
                 });
-                offset += compressed;
+                // A length that would run past the end of any file is damage, not a size.
+                offset = offset.checked_add(compressed).ok_or_else(|| {
+                    bad("Package file cannot be opened. It is either incomplete or corrupt.")
+                })?;
             }
         }
         // A "locked" package carries five extra zero bytes at the end.
@@ -254,6 +257,33 @@ mod tests {
         assert!(unpack(&packed, 10, true, 1 << 16).is_err());
         // Within the limit it is unchanged, including the exact limit.
         assert_eq!(unpack(&packed, 0, false, 1 << 20).unwrap().len(), 1 << 20);
+    }
+
+    /// A package file holding only a contents list that claims these file lengths.
+    fn package_claiming(lengths: &[&str]) -> std::io::Result<Package> {
+        let mut xml = String::from("<Package><Files>");
+        for (i, l) in lengths.iter().enumerate() {
+            xml.push_str(&format!(
+                "<PackageFile><RelativeFilepath>f{i}</RelativeFilepath><CompressedLength>{l}</CompressedLength></PackageFile>"
+            ));
+        }
+        xml.push_str("</Files></Package>");
+        let mut bytes = xml.into_bytes();
+        bytes.push(0);
+        let file = std::env::temp_dir().join(format!("nextm-claim-{}-{}.iads", std::process::id(), lengths.len()));
+        std::fs::write(&file, &bytes).unwrap();
+        let opened = Package::open(&file);
+        let _ = std::fs::remove_file(&file);
+        opened
+    }
+
+    #[test]
+    fn file_lengths_that_overflow_are_refused_not_wrapped() {
+        // Two files of nearly 2^64 bytes would wrap the running total to a small number.
+        let refused = package_claiming(&["18446744073709551615", "18446744073709551615"]);
+        assert!(refused.is_err());
+        let one = package_claiming(&["18446744073709551615"]);
+        assert!(one.is_err());
     }
 
     #[test]
