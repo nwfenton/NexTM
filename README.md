@@ -64,7 +64,12 @@ computer.
 
 ## Getting NexTM
 
-NexTM is built from source; there are no download packages yet.
+**Linux (x86-64):** version 1.1.0 is available as a download from the
+[Releases page](https://github.com/nwfenton/NexTM/releases). Get
+`NexTM-1.1.0-linux-x86_64.tar.gz` and its `.sha256` checksum file, then follow the
+install steps in the release notes. Windows and Android have no download package yet.
+
+For every other system, or to build it yourself, NexTM is built from source:
 
 1. Install Rust from <https://rustup.rs>.
 2. Get the code (`git clone https://github.com/<owner>/NexTM.git`).
@@ -78,7 +83,7 @@ Building for Linux and Android, and what has been tried on each, is in the
 |---|---|
 | Windows | Built and tested. |
 | Android | Builds and is signed. The owner has tested it thoroughly on a Hotwav TAB R9 Pro tablet, with excellent results. Made for tablets first, phones second; phones are not yet tested. |
-| Linux | Builds, passes all tests and starts on x86-64 Linux. Little hands-on use so far. |
+| Linux | Version 1.1.0 download available for x86-64 Linux. Builds, passes all tests and runs. Little hands-on use so far. |
 
 ## Quick start
 
