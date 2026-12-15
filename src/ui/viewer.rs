@@ -540,11 +540,16 @@ impl Viewer {
         let fit = if picture.is_vector() { fit } else { fit.min(1.5) };
 
         let response = ui.interact(rect, ui.scope_id().with("viewer"), Sense::CLICK | Sense::DRAG);
-        if response.hovered() {
+        // Two fingers on the drawing pinch it, even though neither is "hovering".
+        let fingers = ui
+            .input(|i| i.multi_touch())
+            .filter(|t| rect.contains(t.start_pos))
+            .map(|t| t.center_pos);
+        if response.hovered() || fingers.is_some() {
             let (scroll, pinch) = ui.input(|i| (i.smooth_scroll_delta().y, i.zoom_delta()));
             let factor = pinch * (scroll * 0.004).exp();
             if (factor - 1.0).abs() > 0.001 {
-                let at = response.hover_pos().unwrap_or(rect.center()) - rect.center();
+                let at = fingers.or(response.hover_pos()).unwrap_or(rect.center()) - rect.center();
                 let new = (self.zoom * factor).clamp(MIN_ZOOM, MAX_ZOOM);
                 let k = new / self.zoom;
                 self.pan = at - (at - self.pan) * k;
@@ -576,7 +581,8 @@ impl Viewer {
             }
             ui.separator();
             for (tool, label) in [(Tool::Box, "Zoom mode"), (Tool::Pan, "Drag/Pan mode")] {
-                if ui.radio(self.tool == tool, label).clicked() {
+                // Touch has the one mode: drag to move, pinch to zoom.
+                if !theme::touch() && ui.radio(self.tool == tool, label).clicked() {
                     self.tool = tool;
                     ui.close();
                 }
@@ -705,7 +711,9 @@ impl Viewer {
         }
         let clicked = clicked.or_else(|| choose(ui.ctx(), &mut self.menu));
 
-        match self.tool {
+        // On a touch screen a drawing is only ever moved by dragging and zoomed by pinching.
+        let tool = if theme::touch() { Tool::Pan } else { self.tool };
+        match tool {
             Tool::Pan => {
                 if response.hovered() {
                     ui.ctx().set_cursor_icon(CursorIcon::Grab);

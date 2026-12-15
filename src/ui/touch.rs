@@ -96,6 +96,8 @@ pub struct TouchState {
     page_area: Rect,
     /// How tall the keyboard is, in points.
     pub keyboard: f32,
+    /// A pinch on the page text, added up until it is big enough for a size step.
+    pinch: f32,
     /// The app's icon, for the start page.
     icon: Option<TextureHandle>,
 }
@@ -117,6 +119,7 @@ impl Default for TouchState {
             stamp: None,
             page_area: Rect::NOTHING,
             keyboard: 0.0,
+            pinch: 1.0,
             icon: None,
         }
     }
@@ -297,6 +300,10 @@ pub fn frame(app: &mut App, root: &mut Ui) {
     egui::CentralPanel::default().frame(bare(fill)).show(root, |ui| match screen {
         Screen::Reading => {
             app.touch.page_area = ui.max_rect();
+            // A finger drags to scroll, so the text is not selected by dragging;
+            // two fingers change the text size.
+            ui.style_mut().interaction.selectable_labels = false;
+            pinch_text(app, ui);
             app.content(ui);
         }
         Screen::Home => {
@@ -316,6 +323,33 @@ pub fn frame(app: &mut App, root: &mut Ui) {
     }
     drawer(app, &ctx);
     sheet(app, &ctx);
+}
+
+/// Two fingers on the text of a page change the page text size one step at a
+/// time. Over a drawing they zoom the drawing instead (the viewer does that).
+fn pinch_text(app: &mut App, ui: &Ui) {
+    let area = app.touch.page_area;
+    let split = match &app.tabs[app.active].view {
+        View::Page(p) => p.touch_text_from(area),
+        View::Text { .. } => area.min.x,
+        _ => return,
+    };
+    let Some(touch) = ui.input(|i| i.multi_touch()) else {
+        app.touch.pinch = 1.0;
+        return;
+    };
+    if touch.start_pos.x < split || !area.contains(touch.start_pos) {
+        return;
+    }
+    // `zoom_delta` is this frame's change; add them up until a step is reached.
+    app.touch.pinch *= touch.zoom_delta;
+    if app.touch.pinch > 1.18 {
+        app.touch.pinch = 1.0;
+        app.scale_text(1);
+    } else if app.touch.pinch < 0.85 {
+        app.touch.pinch = 1.0;
+        app.scale_text(-1);
+    }
 }
 
 /// What the middle of the window shows now.
@@ -820,6 +854,9 @@ fn drawer(app: &mut App, ctx: &egui::Context) {
             ui.interact(body, Id::unique("touch-drawer-body"), Sense::click_and_drag());
             let section = app.touch.drawer;
             rail_buttons(app, ui, rail, section);
+            // A tap on the rail changed the section this frame: its panel is drawn
+            // next frame (drawing the old one would put the old section back).
+            let section = if app.touch.drawer == section { section } else { None };
             ui.scope_builder(UiBuilder::new().max_rect(panel).id_salt("touch-drawer-panel"), |ui| {
                 ui.set_clip_rect(panel.intersect(screen));
                 // While the drawer slides shut there is nothing to draw in it.

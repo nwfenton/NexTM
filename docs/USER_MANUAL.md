@@ -399,8 +399,12 @@ come later.
   see the files, press **Allow access to files**. On Android 11 and newer this
   opens the settings page "All files access": switch it on for NexTM and come
   back. On Android 10 and older a permission box appears instead.
-* **Touch.** Tap to click, press and hold for the right-click menu, and pinch
-  or drag a drawing to zoom and move it (double-tap puts it back).
+* **Touch.** Tap to click and press and hold for the right-click menu. On a
+  drawing, drag with one finger to move it and pinch to zoom (double-tap puts it
+  back); the "drag a box to zoom" mode of the Desktop interface is not used
+  here. On a page, drag with one finger to scroll and pinch to change the text
+  size. Dragging does not select text; Android's own word-selection handles are
+  not available in NexTM yet.
 
 ### The Touch interface
 

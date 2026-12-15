@@ -1565,6 +1565,18 @@ impl PageState {
         }
     }
 
+    /// The x from which the text is on screen in the touch layout: the right
+    /// half beside a drawing, nothing under a full-screen one, all otherwise.
+    pub fn touch_text_from(&self, area: Rect) -> f32 {
+        if self.full {
+            f32::INFINITY
+        } else if self.file.is_some() || (self.has_graphics() && self.reached) {
+            area.center().x
+        } else {
+            area.min.x
+        }
+    }
+
     /// Gives the drawing the whole page (touch layout), if it is showing.
     pub fn expand_figure(&mut self) {
         self.full = true;

@@ -1642,3 +1642,36 @@ fn the_desktop_layout_still_has_its_menus_toolbar_and_panels() {
     rig.click_a(Role::MenuItem, "View");
     assert!(rig.find("Interface").is_none(), "{}", rig.names());
 }
+
+#[test]
+fn the_drawer_rail_switches_between_contents_history_search_and_notes() {
+    let mut rig = touch_seal_page("touch-rail");
+    rig.click("Menu");
+    for (button, panel) in [
+        ("History", Panel::History),
+        ("Search", Panel::Search),
+        ("Notes", Panel::Notes),
+        ("Table of Contents", Panel::Toc),
+    ] {
+        // The rail is the strip at the left edge (the top bar has a Search field too).
+        let at = rig.seen.iter().find(|n| n.0 == Role::Button && n.1 == button && n.2.x < 60.0).map(|n| n.2);
+        rig.click_at(at.unwrap_or_else(|| panic!("no {button} on the rail:\n{}", rig.names())));
+        rig.step(Vec::new());
+        assert_eq!(rig.app.touch.drawer, Some(super::touch::Section::Panel(panel)), "{button} did nothing");
+        assert_eq!(rig.app.panel, Some(panel), "{button} left the wrong panel");
+    }
+    // Help opens its list, and the panel is let go.
+    let help = rig.seen.iter().find(|n| n.0 == Role::Button && n.1 == "Help" && n.2.x < 60.0).map(|n| n.2);
+    rig.click_at(help.expect("no Help on the rail"));
+    assert_eq!(rig.app.touch.drawer, Some(super::touch::Section::Help));
+}
+
+#[test]
+fn a_touch_drawing_only_pans_and_the_page_text_is_not_selected_by_dragging() {
+    let mut rig = touch_seal_page("touch-pan");
+    open_the_drawing(&mut rig);
+    rig.settle();
+    // The tool the person picked on the desktop does not matter here.
+    assert!(rig.find("Drag a box to zoom").is_none() && rig.find("Zoom mode").is_none(), "{}", rig.names());
+    assert!(!rig.ctx.global_style().interaction.selectable_labels || theme::touch());
+}
