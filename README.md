@@ -1,12 +1,36 @@
-# NexTM
+<p align="center">
+  <img src="assets/banner.svg" alt="NexTM: Find it. Fix it. Roll out." width="100%">
+</p>
 
-**A fast reader for Army technical manuals in `.iads` packages, with a search that answers while you type.**
+<h3 align="center"><em>A fast reader for Army technical manuals in <code>.iads</code> packages,<br>with a search that answers while you type.</em></h3>
+
+<p align="center">
+  <img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-0B3A8C?style=flat-square">
+  <img alt="Written in Rust" src="https://img.shields.io/badge/rust-pure-C8102E?style=flat-square">
+  <img alt="Windows, Linux, Android" src="https://img.shields.io/badge/runs_on-Windows%20%C2%B7%20Linux%20%C2%B7%20Android-071E4A?style=flat-square">
+</p>
 
 NexTM opens technical manuals delivered as `.iads` files and shows their pages,
 drawings, PDFs and videos in one window. It is written in pure Rust and runs on
-Windows, with Linux and Android builds from the same code. It was built for one
-reason: searching a large manual should take a moment, not several minutes, and
-you should be able to narrow a search before you run it.
+Windows, Linux and Android from the same code. It was built for one reason:
+searching a large manual should take a moment, not several minutes, and you
+should be able to narrow a search before you run it.
+
+## Speed: 300 ms instead of 4 minutes
+
+On the same computer, with the same large manual, a search for the word
+**"the"** (found in more than 13,000 documents) takes:
+
+| Reader | Time for the search |
+|---|---|
+| IADS4 (the original reader) | almost **4 minutes** |
+| **NexTM** | **about 300 milliseconds** |
+
+That is roughly **800 times faster**, on the hardest kind of search: a very
+common word that matches a huge number of pages. Results appear as you type, so
+you rarely wait at all. This is a single measurement by the project owner on one
+machine, not a formal benchmark; your times will vary with the manual and the
+computer.
 
 > **Technical manuals are not part of this project.** Manuals are
 > export-controlled. This repository contains no manual, no piece of one and no
@@ -15,7 +39,8 @@ you should be able to narrow a search before you run it.
 
 ## What it does
 
-* **Fast search.** Results appear as you type. Narrow them with the work
+* **Fast search.** Results appear as you type, and a search that took almost
+  four minutes in the original reader takes about 300 ms (see above). Narrow them with the work
   package type, a section of the manual, or **More filters**; search only one
   section by right-clicking it in the contents; use quotes for exact phrases.
 * **Reads the whole manual.** Pages, tables, warnings and cautions, parts lists,
