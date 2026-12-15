@@ -254,6 +254,58 @@ const LONG_LIST: &[(&str, &str)] = &[
     ("ocirc", "ô"), ("otilde", "õ"), ("ouml", "ö"), ("oslash", "ø"), ("ugrave", "ù"),
     ("uacute", "ú"), ("ucirc", "û"), ("uuml", "ü"), ("yacute", "ý"), ("thorn", "þ"),
     ("yuml", "ÿ"), ("iquest", "¿"),
+    // Punctuation the ISO number set names (`&ast;` is the asterisk, and so on).
+    ("ast", "*"), ("percnt", "%"), ("equals", "="), ("period", "."), ("comma", ","),
+    ("colon", ":"), ("semi", ";"), ("excl", "!"), ("quest", "?"), ("num", "#"),
+    ("dollar", "$"), ("lpar", "("), ("rpar", ")"), ("lsqb", "["), ("rsqb", "]"),
+    ("lbrack", "["), ("rbrack", "]"), ("lcub", "{"), ("rcub", "}"), ("lbrace", "{"),
+    ("rbrace", "}"), ("verbar", "|"), ("vert", "|"), ("bsol", "\\"), ("sol", "/"),
+    ("lowbar", "_"), ("grave", "`"), ("commat", "@"), ("hat", "^"), ("half", "½"),
+    ("Vert", "‖"), ("horbar", "―"), ("hybull", "⁃"), ("ldquor", "„"), ("lsquor", "‚"),
+    ("rdquor", "”"), ("rsquor", "’"), ("amp", "&"),
+    // Shapes and marks of the ISO publishing set.
+    ("dtrif", "▾"), ("utrif", "▴"), ("rtrif", "▸"), ("ltrif", "◂"), ("dtri", "▿"),
+    ("utri", "▵"), ("rtri", "▹"), ("ltri", "◃"), ("block", "█"), ("blk14", "░"),
+    ("blk12", "▒"), ("blk34", "▓"), ("square", "□"), ("sqf", "▪"), ("mldr", "…"),
+    ("nldr", "‥"), ("cir", "○"), ("bigcirc", "◯"), ("star", "☆"), ("starf", "★"),
+    ("bigstar", "★"), ("cross", "✗"), ("phone", "☎"), ("female", "♀"), ("male", "♂"),
+    ("sung", "♪"), ("flat", "♭"), ("natur", "♮"), ("sharp", "♯"), ("ring", "˚"),
+    ("caret", "⁁"), ("hellip", "…"), ("bullet", "•"), ("ell", "ℓ"), ("hbar", "ħ"),
+    ("angst", "Å"), ("incare", "℅"), ("numero", "№"), ("copysr", "℗"), ("rx", "℞"),
+    ("check", "✓"), ("checkmark", "✓"), ("cross", "✗"), ("sext", "✶"),
+    // Mathematics and technical signs.
+    ("thkap", "≈"), ("thksim", "∼"), ("approx", "≈"), ("odot", "⊙"), ("oplus", "⊕"),
+    ("otimes", "⊗"), ("ominus", "⊖"), ("osol", "⊘"), ("compfn", "∘"), ("sdot", "⋅"),
+    ("centerdot", "·"), ("setminus", "∖"), ("setmn", "∖"), ("ll", "≪"), ("gg", "≫"),
+    ("Lt", "≪"), ("Gt", "≫"), ("leq", "≤"), ("geq", "≥"), ("lE", "≦"), ("gE", "≧"),
+    ("les", "⩽"), ("ges", "⩾"), ("nequiv", "≢"), ("ncong", "≇"), ("nsim", "≁"),
+    ("napprox", "≉"), ("nle", "≰"), ("nge", "≱"), ("nlt", "≮"), ("ngt", "≯"),
+    ("lt", "<"), ("gt", ">"), ("prime", "′"), ("Prime", "″"), ("tprime", "‴"),
+    ("bprime", "‵"), ("deg", "°"), ("micro", "µ"), ("sime", "≃"), ("ap", "≈"),
+    ("ne", "≠"), ("le", "≤"), ("ge", "≥"), ("times", "×"), ("divide", "÷"),
+    ("plusmn", "±"), ("mnplus", "∓"), ("mp", "∓"), ("Sum", "∑"), ("Product", "∏"),
+    ("Int", "∬"), ("oint", "∮"), ("conint", "∮"), ("Sqrt", "√"), ("angle", "∠"),
+    ("angmsd", "∡"), ("parallel", "∥"), ("par", "∥"), ("npar", "∦"), ("mid", "∣"),
+    ("lceil", "⌈"), ("rceil", "⌉"), ("lfloor", "⌊"), ("rfloor", "⌋"), ("top", "⊤"),
+    ("bottom", "⊥"), ("bot", "⊥"), ("vdash", "⊢"), ("models", "⊧"), ("ohm", "Ω"),
+    ("mho", "℧"), ("planck", "ℏ"), ("hslash", "ℏ"), ("weierp", "℘"), ("image", "ℑ"),
+    ("real", "ℜ"), ("alefsym", "ℵ"), ("aleph", "ℵ"), ("Re", "ℜ"), ("Im", "ℑ"),
+    // Arrows.
+    ("rightarrow", "→"), ("RightArrow", "→"), ("leftarrow", "←"), ("LeftArrow", "←"),
+    ("uparrow", "↑"), ("UpArrow", "↑"), ("downarrow", "↓"), ("DownArrow", "↓"),
+    ("leftrightarrow", "↔"), ("LeftRightArrow", "↔"), ("updownarrow", "↕"),
+    ("varr", "↕"), ("Rightarrow", "⇒"), ("Leftarrow", "⇐"), ("Leftrightarrow", "⇔"),
+    ("xrarr", "⟶"), ("xlarr", "⟵"), ("xharr", "⟷"), ("map", "↦"), ("mapsto", "↦"),
+    ("lrarr", "⇆"), ("rlarr", "⇄"), ("nrarr", "↛"), ("nlarr", "↚"), ("larrhk", "↩"),
+    ("rarrhk", "↪"), ("nwarr", "↖"), ("nearr", "↗"), ("searr", "↘"), ("swarr", "↙"),
+    ("olarr", "↺"), ("orarr", "↻"), ("lharu", "↼"), ("rharu", "⇀"), ("rarrw", "↝"),
+    // Space and spacing characters.
+    ("numsp", "\u{2007}"), ("puncsp", "\u{2008}"), ("hairsp", "\u{200a}"),
+    ("emsp13", "\u{2004}"), ("emsp14", "\u{2005}"), ("zwnj", "\u{200c}"), ("zwj", "\u{200d}"),
+    ("lrm", "\u{200e}"), ("rlm", "\u{200f}"), ("nbhy", "\u{2011}"), ("Tab", "\t"),
+    ("NewLine", "\n"), ("dot", "˙"), ("breve", "˘"), ("caron", "ˇ"), ("die", "¨"),
+    ("Dot", "¨"), ("dblac", "˝"), ("ogon", "˛"), ("OElig", "Œ"), ("oelig", "œ"),
+    ("Scaron", "Š"), ("scaron", "š"), ("Yuml", "Ÿ"),
 ];
 
 /// Writes `s` to `out` with every `&...;` replaced: numbers, built-in names, then the
@@ -279,6 +331,16 @@ fn unescape(s: &str, dtd: &Dtd, out: &mut String, depth: u8) {
             if let Some(c) = code.and_then(char::from_u32) {
                 out.push(c);
             }
+        } else if let Some(len) = (name == "amp" && depth < 4)
+            .then(|| double_escaped(&rest[semi + 1..]))
+            .flatten()
+        {
+            // `&amp;amp;`, `&amp;lt;`, `&amp;deg;` ...: the page was escaped twice, so what
+            // the author meant is the entity that follows, written out once.
+            let inner = format!("&{}", &rest[semi + 1..semi + 1 + len]);
+            unescape(&inner, dtd, out, depth + 1);
+            rest = &rest[semi + 1 + len..];
+            continue;
         } else if let Some(v) = named_entity(name) {
             out.push_str(v);
         } else if let Some(v) = dtd.texts.get(name) {
@@ -293,6 +355,25 @@ fn unescape(s: &str, dtd: &Dtd, out: &mut String, depth: u8) {
         rest = &rest[semi + 1..];
     }
     out.push_str(rest);
+}
+
+/// When `after` (the text just past an `&amp;`) starts with a whole entity such as `amp;`,
+/// `lt;`, `deg;` or `#176;`, gives that entity's length including the `;`. Then the `&amp;`
+/// was a second layer of escaping, and the `&` it makes joins that entity.
+fn double_escaped(after: &str) -> Option<usize> {
+    let end = after.bytes().take(12).position(|b| b == b';')?;
+    let name = &after[..end];
+    let known = match name.strip_prefix('#') {
+        Some(num) => {
+            !num.is_empty()
+                && (num.bytes().all(|b| b.is_ascii_digit())
+                    || num.strip_prefix(['x', 'X']).is_some_and(|h| {
+                        !h.is_empty() && h.bytes().all(|b| b.is_ascii_hexdigit())
+                    }))
+        }
+        None => named_entity(name).is_some(),
+    };
+    known.then_some(end + 1)
 }
 
 // ---- The DTD (declarations at the top of a page) ----
@@ -475,7 +556,11 @@ fn text_nodes(
         };
         let Some(bytes) = fragment else {
             // Not an included file: leave it for the ordinary entity rules.
-            let upto = semi.map(|s| amp + s + 1).unwrap_or(amp + 1);
+            let mut upto = semi.map(|s| amp + s + 1).unwrap_or(amp + 1);
+            if name == Some("amp") {
+                // A second layer of escaping (`&amp;lt;`) is read together.
+                upto += double_escaped(&rest[upto..]).unwrap_or(0);
+            }
             unescape(&rest[..upto], &dtd, &mut plain, 0);
             rest = &rest[upto..];
             continue;
@@ -738,6 +823,33 @@ mod tests {
         // Names in the contents list are written as attributes.
         let doc = parse("<d><tocEntry title=\"&Sigma;F and &beta;\"/></d>", &|_| None);
         assert_eq!(doc.root.find("tocEntry").unwrap().attr("title"), Some("ΣF and β"));
+    }
+
+    #[test]
+    fn the_iso_punctuation_and_shape_names_are_written_out() {
+        let doc = parse(
+            "<d><p>(409.6 &ast; 3.36) 5&percnt; &equals; a&period; &block; &dtrif; &utrif; &mldr; &half; &thkap; &rightarrow;</p></d>",
+            &|_| None,
+        );
+        assert_eq!(
+            text_of(doc.root.find("p").unwrap()),
+            "(409.6 * 3.36) 5% = a. █ ▾ ▴ … ½ ≈ →"
+        );
+        // A name nobody knows is still left as written.
+        let doc = parse("<d><p>&NoSuchName;</p></d>", &|_| None);
+        assert_eq!(text_of(doc.root.find("p").unwrap()), "&NoSuchName;");
+    }
+
+    #[test]
+    fn text_escaped_twice_is_written_out_once() {
+        let doc = parse(
+            "<d><p>MOT &amp;amp; RDCN, a &amp;lt; b, 90&amp;deg; and &amp;#176;, but Fish &amp; chips and AT&amp;T</p></d>",
+            &|_| None,
+        );
+        assert_eq!(
+            text_of(doc.root.find("p").unwrap()),
+            "MOT & RDCN, a < b, 90° and °, but Fish & chips and AT&T"
+        );
     }
 
     #[test]

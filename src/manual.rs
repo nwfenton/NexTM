@@ -16,7 +16,7 @@ use crate::titles::{self, SubEntry};
 
 /// The first bytes of a saved index. Changing the file layout means changing this number,
 /// so an old file is rebuilt instead of misread.
-const MAGIC: &[u8] = b"TMIX0020";
+const MAGIC: &[u8] = b"TMIX0021";
 
 /// Kinds of searchable text.
 pub mod kind {
