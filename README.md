@@ -121,7 +121,7 @@ description of its purpose, so you can read the code from the top. The
 
 ## Status
 
-This is version **1.0.0**. Known limits:
+This is version **1.1.0**. Known limits:
 
 * Android has been tested thoroughly on one tablet (Hotwav TAB R9 Pro) but not on other
   devices or phones. Linux builds, passes its tests and starts, but has had little
