@@ -973,6 +973,7 @@ fn help_list(app: &mut App, ui: &mut Ui) {
         ("How to use this reader", Dialog::Help),
         ("User Manual", Dialog::Manual { jump: None }),
         ("About NexTM", Dialog::About),
+        ("License", Dialog::License),
         ("Release Notes", Dialog::ReleaseNotes),
     ];
     for (n, (name, dialog)) in items.into_iter().enumerate() {
@@ -1248,7 +1249,7 @@ fn home(app: &mut App, ui: &mut Ui) {
             if !app.touch.about_closed {
                 heading(ui, origin + vec2(4.0, y + 14.0), "About NexTM");
                 y += 36.0;
-                let note = Rect::from_min_size(origin + vec2(0.0, y), vec2(width, 98.0));
+                let note = Rect::from_min_size(origin + vec2(0.0, y), vec2(width, 124.0));
                 card(ui, note);
                 ui.painter().rect_filled(
                     Rect::from_min_size(note.min + vec2(0.0, 10.0), vec2(5.0, note.height() - 20.0)),
@@ -1258,14 +1259,15 @@ fn home(app: &mut App, ui: &mut Ui) {
                 let text = "NexTM reads technical manuals delivered as .iads files: their pages, \
                             drawings, PDFs and videos. It searches a whole manual in moments and \
                             lets you narrow the search first. Your manuals are only read; nothing \
-                            is sent anywhere.";
+                            is sent anywhere. Copyright © 2026 Nathan Fenton, under the MIT \
+                            License (Help, License).";
                 let mut job = egui::text::LayoutJob::simple(
                     text.to_string(),
                     theme::ui_font(16.0),
                     theme::INK,
                     width - 80.0,
                 );
-                job.wrap.max_rows = 4;
+                job.wrap.max_rows = 5;
                 let g = ui.painter().layout_job(job);
                 ui.painter().galley(note.min + vec2(24.0, 16.0), g, theme::INK);
                 let x = Rect::from_min_size(pos2(note.max.x - 52.0, note.min.y), vec2(52.0, 52.0));
@@ -1273,7 +1275,7 @@ fn home(app: &mut App, ui: &mut Ui) {
                 if tap(ui, x, "about-x", "Put this note away").clicked() {
                     app.touch.about_closed = true;
                 }
-                y += 98.0 + 30.0;
+                y += 124.0 + 30.0;
             }
             heading(ui, origin + vec2(4.0, y + 14.0), "Open a dataset");
             y += 36.0;

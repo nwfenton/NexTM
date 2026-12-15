@@ -302,7 +302,7 @@ fn menus_hold_what_the_original_holds_without_bookmarks_or_form_2028() {
     rig.click("Application Font Size");
     rig.click("Very Large");
     assert_eq!(rig.app.store.app_scale, 1.2);
-    for dialog in [Dialog::Help, Dialog::About, Dialog::ReleaseNotes, Dialog::Settings, Dialog::PrintOptions] {
+    for dialog in [Dialog::Help, Dialog::About, Dialog::License, Dialog::ReleaseNotes, Dialog::Settings, Dialog::PrintOptions] {
         rig.app.dialog = Some(dialog);
         rig.settle();
         no_trace_of(&rig, &["bookmark", "2028", "feedback"]);

@@ -42,6 +42,8 @@ pub enum Dialog {
     /// The parts cart, shown as a page of its own in the touch layout.
     Cart,
     About,
+    /// The MIT License, who holds the rights, and what the name and icon are.
+    License,
     ReleaseNotes,
     /// Something to tell the person, until they press OK.
     Notice { title: String, text: String },
@@ -53,6 +55,12 @@ pub enum Dialog {
         path: String,
     },
 }
+
+/// The licence of the program: the same file the project carries as `LICENSE`.
+const MIT_LICENSE: &str = include_str!("../../LICENSE");
+
+/// What the name and the icon are, and that the licence does not cover them.
+const NAME_AND_ICON: &str = "NexTM and its icon belong to Nathan Fenton, who reserves all rights in them; the MIT License does not cover them. The icon is the kanji shō (shown in the icon itself), slanted forward for speed and read as nimble, quick and victory. The drawing of the character with two lines swept beneath it, and its colour scheme, are the mark. If you share a changed version, give it another name and icon.";
 
 /// A size in bytes, in words a person reads.
 fn human(n: u64) -> String {
@@ -780,6 +788,34 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             ui.add_space(6.0);
             ui.label("A reader for technical manuals in .iads packages.");
             ui.label("Your manuals are only read. Nothing is sent anywhere.");
+            ui.add_space(8.0);
+            ui.label("Copyright © 2026 Nathan Fenton.");
+            ui.label("The program is released under the MIT License (Help, License).");
+            ui.add_space(8.0);
+            ui.label(NAME_AND_ICON);
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if ui.button("License").clicked() {
+                    app.dialog = Some(Dialog::License);
+                }
+                if ui.button("Close").clicked() {
+                    keep = false;
+                }
+            });
+        }
+        Dialog::License => {
+            ui.set_width(width(560.0));
+            ui.heading("License");
+            ui.add_space(6.0);
+            ui.label("NexTM is free software under the MIT License. You may use, copy, change and share it on the terms below.");
+            ui.add_space(6.0);
+            egui::ScrollArea::vertical().max_height(screen.y * 0.4).show(ui, |ui| {
+                ui.label(MIT_LICENSE);
+            });
+            ui.add_space(8.0);
+            ui.label(NAME_AND_ICON);
+            ui.add_space(4.0);
+            ui.label("The Rust libraries NexTM is built with keep their own licences (listed in the project's Cargo.lock). Manuals you open are never part of the program and keep their own distribution rules.");
             ui.add_space(10.0);
             if ui.button("Close").clicked() {
                 keep = false;
@@ -798,6 +834,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         "A figure takes the left half of the screen and can be expanded to the whole page.",
                         "Find on page along the bottom, above the keyboard.",
                         "Android is held sideways for now.",
+                        "NexTM is released under the MIT License. See Help, License and About for who holds the rights and what the name and icon are.",
                         "In the contents list on a touch screen, drag a long heading sideways to read the rest of it.",
                         "Lists show a shade under the finger, and holding a press to open a menu gives a short tick.",
                         "Symbols that manuals write as names, such as an asterisk, percent sign, triangle bullets and block marks, now draw correctly, as does text that was escaped twice.",

@@ -15,7 +15,7 @@ touch. It does not aim to author or edit manuals.
 
 | Role | Who | What they do |
 |---|---|---|
-| **Owner** | The person who created and holds the repository (`<owner>`). | Final say on direction, releases, licence and this document. Adds and removes maintainers. |
+| **Owner** | The person who created and holds the repository (Nathan Fenton, `nwfenton`). | Final say on direction, releases, licence and this document. Adds and removes maintainers. |
 | **Maintainers** | People the owner has asked to help. | Review and merge changes, triage issues, make releases when the owner asks. |
 | **Contributors** | Anyone who sends an issue or a change. | Describe a problem, propose a change, and respond to review. |
 
@@ -108,9 +108,10 @@ issues or pull requests, and bar people who do not follow this.
 
 ## 9. Licence
 
-No licence has been chosen yet. Until the owner adds a `LICENSE` file, all
-rights are reserved. Contributors should wait for the licence before sending
-large changes, so that the terms they contribute under are clear.
+The code is under the MIT License (see `LICENSE`). By sending a change, a contributor
+agrees that it is released under the same terms. The name NexTM and its icon are
+not covered by the licence; see `TRADEMARKS.md`. Changing the licence is the
+owner's decision.
 
 ## 10. Changing this document
 

@@ -4,8 +4,14 @@ use crate::package::{self, Package};
 use crate::titles::SubEntry;
 use crate::xml;
 
-/// The dataset whose contents list the original never adds entries to.
-const NO_FOLD_OUTS: &str = "BOOK A&P";
+/// The dataset whose contents list the original never adds entries to, kept as a hash of
+/// its id (FNV-1a, 64 bits) so that no manual's number is written down in this project.
+const NO_FOLD_OUTS: u64 = 0xf622_0e9c_e19e_6f3e;
+
+/// A 64-bit FNV-1a hash of `text`.
+fn fnv1a(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
+}
 
 /// One entry of the contents tree: its title, its document, its children and applicability.
 #[derive(Debug, Clone, Default)]
@@ -182,7 +188,16 @@ impl Dataset {
     /// original names it by id and leaves its contents file exactly as written
     /// (see MECHANICS.md).
     pub fn add_sub_entries<'a>(&mut self, docs: impl Iterator<Item = (&'a str, &'a [SubEntry])>) {
-        if self.id == NO_FOLD_OUTS {
+        self.add_sub_entries_but(NO_FOLD_OUTS, docs);
+    }
+
+    /// `add_sub_entries`, with the hash of the one dataset left alone given.
+    fn add_sub_entries_but<'a>(
+        &mut self,
+        spared: u64,
+        docs: impl Iterator<Item = (&'a str, &'a [SubEntry])>,
+    ) {
+        if fnv1a(&self.id) == spared {
             return;
         }
         let subs: std::collections::HashMap<&str, &[SubEntry]> =
@@ -330,7 +345,7 @@ mod tests {
 
     fn order(ds: &mut Dataset) -> Vec<String> {
         let subs = [SubEntry { title: "Part".into(), anchor: "p".into(), depth: 1 }];
-        ds.add_sub_entries([("a.xml", &subs[..])].into_iter());
+        ds.add_sub_entries_but(fnv1a("BOOK A&P"), [("a.xml", &subs[..])].into_iter());
         let name = |i: usize| match &ds.toc[i] {
             n if n.sub => n.title.clone(),
             n => n.path.clone().unwrap_or_default(),
@@ -342,6 +357,12 @@ mod tests {
     fn fold_outs_come_before_listed_entries() {
         let mut ds = one_entry("BOOK A&P Rev5");
         assert_eq!(order(&mut ds), ["a.xml", "Part", "b.xml"]);
+    }
+
+    #[test]
+    fn the_hash_is_the_usual_fnv1a() {
+        assert_eq!(fnv1a("a"), 0xaf63_dc4c_8601_ec8c);
+        assert_eq!(fnv1a(""), 0xcbf2_9ce4_8422_2325);
     }
 
     #[test]

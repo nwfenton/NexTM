@@ -42,7 +42,7 @@ you should be able to narrow a search before you run it.
 NexTM is built from source; there are no download packages yet.
 
 1. Install Rust from <https://rustup.rs>.
-2. Get the code (`git clone https://github.com/<owner>/NexTM.git`).
+2. Get the code (`git clone https://github.com/nwfenton/NexTM.git`).
 3. In the project folder, run `cargo build --release`.
 4. Run `target/release/NexTM` (`NexTM.exe` on Windows).
 
@@ -118,6 +118,8 @@ describe it in a public issue. Follow the steps in [GOVERNANCE.md](GOVERNANCE.md
 
 ## Licence
 
-The owner has not yet chosen a licence. Until one is added in a `LICENSE` file,
-all rights are reserved and no permission to copy, change or share the code is
-given.
+The code is released under the [MIT License](LICENSE), Copyright (c) 2026 Nathan
+Fenton. The name **NexTM** and its icon (the kanji 捷, *shō*, with two swept lines)
+are reserved by the owner and are not covered by that licence; see
+[TRADEMARKS.md](TRADEMARKS.md). The Rust libraries NexTM is built with keep their
+own licences (listed in `Cargo.lock`).

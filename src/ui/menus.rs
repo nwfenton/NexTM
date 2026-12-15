@@ -316,6 +316,9 @@ impl App {
         if entry(ui, true, "About NexTM", "").clicked() {
             self.dialog = Some(Dialog::About);
         }
+        if entry(ui, true, "License", "").clicked() {
+            self.dialog = Some(Dialog::License);
+        }
         if entry(ui, true, "Release Notes", "").clicked() {
             self.dialog = Some(Dialog::ReleaseNotes);
         }

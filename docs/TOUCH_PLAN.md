@@ -72,7 +72,7 @@ section 5, and built (version 1.1.0).**
 ## 5. Decisions (the person's answers, which replace the proposals in section 4)
 
 * Work from the security fixes, merged first (merge commit 265157c); `touch-ui` branches from there.
-* The public demo dataset is `the public demo dataset`; tablet and screen tests use it and the practice manual only.
+* The public demo dataset (kept outside this repository); tablet and screen tests use it and the practice manual only.
 * **Landscape is forced for now** (`orientation = "landscape"` in the Android metadata). Portrait and phones come later.
 * **The callout is harmonised with the brand** in Touch: Service Blue, a third solid, with a 2.5-point Service Blue edge (`SPOT_CHOSEN_TOUCH`). Other hotspots keep their colours.
 * **No change to fonts.**

@@ -475,3 +475,17 @@ has the menus and keyboard shortcuts.
   which file is the problem.
 * The Linux version has been built but not yet tried. The Touch interface is laid
   out for a tablet held sideways; a phone, or a tablet held upright, comes later.
+
+## 15. Licence, name and icon
+
+NexTM is copyright © 2026 Nathan Fenton and is released under the MIT License. You
+can read it in the program under **Help → License** (in the Touch interface, the
+drawer's **Help** list); it is also the `LICENSE` file of the project. **Help →
+About NexTM** shows who holds the rights.
+
+The licence covers the program's code. The name **NexTM** and its icon belong to
+Nathan Fenton, who reserves all rights in them. The icon is the kanji 捷 (*shō*),
+slanted forward for speed and read as *nimble*, *quick* and *victory*; the drawing
+of the character with two lines swept beneath it, and its colour scheme, are the
+mark. If you share a changed version of the program, give it another name and icon.
+Your manuals are not part of NexTM and keep their own distribution rules.
