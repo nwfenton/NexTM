@@ -1675,3 +1675,18 @@ fn a_touch_drawing_only_pans_and_the_page_text_is_not_selected_by_dragging() {
     assert!(rig.find("Drag a box to zoom").is_none() && rig.find("Zoom mode").is_none(), "{}", rig.names());
     assert!(!rig.ctx.global_style().interaction.selectable_labels || theme::touch());
 }
+
+#[test]
+fn sliding_a_contents_heading_sideways_does_not_open_it() {
+    let mut rig = touch_seal_page("touch-slide");
+    rig.click("Menu");
+    rig.click("Table of Contents");
+    rig.settle();
+    let at = rig.find("Maintenance").expect("no Maintenance heading");
+    let before = here(&rig);
+    // A finger drag along the heading is a slide, not a tap.
+    rig.drag(at, at - vec2(60.0, 0.0));
+    rig.settle();
+    assert_eq!(here(&rig), before, "a sideways drag opened a page");
+    assert!(rig.app.touch.drawer.is_some(), "the drawer closed");
+}

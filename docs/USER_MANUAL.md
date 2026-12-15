@@ -415,6 +415,10 @@ a finger wide, and the page has the whole width of the screen.
   title of the page and its work package number. At the right are the **Search**
   field, which opens the search in the drawer, and the **Tabs** button, which
   shows how many tabs are open.
+* **Table of contents.** A heading too long for the drawer ends in "…". Drag it
+  sideways with a finger to slide the text and read the rest; dragging up or
+  down still scrolls the list, a tap opens the page and a press-and-hold gives
+  the same menu as a right-click. A row takes a shade while a finger rests on it.
 * **Page.** Directly under the top bar. A control marking such as CUI always stays
   at the top of a page.
 * **Bottom bar.** **Back** and **Forward** (dimmed when there is nowhere to go),

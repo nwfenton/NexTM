@@ -153,6 +153,23 @@ pub fn keyboard_height() -> f32 {
     .unwrap_or(0.0)
 }
 
+/// A short tick under the finger, as Android gives when a press is held long enough to
+/// open a menu. Android may refuse it (some devices turn touch feedback off); nothing
+/// else depends on it.
+pub fn tick() {
+    let _ = with_java(|env, activity| {
+        let window = env
+            .call_method(activity, "getWindow", "()Landroid/view/Window;", &[])?
+            .l()?;
+        let decor = env
+            .call_method(&window, "getDecorView", "()Landroid/view/View;", &[])?
+            .l()?;
+        // HapticFeedbackConstants.LONG_PRESS
+        env.call_method(&decor, "performHapticFeedback", "(I)Z", &[JValue::Int(0)])?;
+        Ok(())
+    });
+}
+
 /// Asks Android not to move or resize the window when the keyboard comes up
 /// ("adjust nothing"). The manifest cannot say this for a native activity, so
 /// it is asked for at start-up; if Android refuses (this runs off the main

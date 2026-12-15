@@ -33,7 +33,9 @@ fn row_height() -> f32 {
 
 /// A row of a list in the touch layout: a white card with a Silver edge, or
 /// Service Blue when it is the current one.
-fn touch_card(ui: &Ui, row: Rect, current: bool) {
+/// While a finger rests on it (and has not started to scroll) the card takes a shade, as
+/// Android's own lists do.
+fn touch_card(ui: &Ui, row: Rect, current: bool, resp: &egui::Response) {
     let card = row.shrink2(vec2(6.0, 2.0));
     let (fill, edge) = if current {
         (theme::SERVICE, theme::SERVICE)
@@ -41,6 +43,10 @@ fn touch_card(ui: &Ui, row: Rect, current: bool) {
         (theme::CARD, theme::SILVER)
     };
     ui.painter().rect(card, 8, fill, Stroke::new(1.0, edge), StrokeKind::Inside);
+    if resp.is_pointer_button_down_on() && !ui.input(|i| i.pointer.is_decidedly_dragging()) {
+        let shade = if current { Color32::from_white_alpha(36) } else { Color32::from_black_alpha(22) };
+        ui.painter().rect_filled(card, 8, shade);
+    }
 }
 
 // ---- State of the side panels ----
@@ -449,6 +455,83 @@ fn collapse_button(ui: &mut Ui) -> bool {
         .clicked()
 }
 
+/// Where the "a finger is sliding a heading" flag of the contents list is kept.
+fn heading_slide_id(ui: &Ui) -> egui::Id {
+    ui.scope_id().with("toc-heading-slide")
+}
+
+/// The sideways offset of a heading after the finger moved `dx` (to the left is negative),
+/// held between 0 and `overflow`, the part of the text that does not fit.
+fn slide_heading(offset: f32, overflow: f32, dx: f32) -> f32 {
+    (offset - dx).clamp(0.0, overflow.max(0.0))
+}
+
+/// A contents heading on a touch screen. A heading that fits is drawn plain. One that is too
+/// long ends in an ellipsis until a finger drags sideways inside its row; then the text
+/// slides to show the rest. Up-and-down drags, taps and long presses are left to the list.
+#[allow(clippy::too_many_arguments)]
+fn heading_label(
+    ui: &mut Ui,
+    r: Rect,
+    n: usize,
+    at: egui::Pos2,
+    text: &str,
+    font: egui::FontId,
+    color: Color32,
+    room: f32,
+) {
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_string(), font.clone(), color);
+    job.wrap = egui::text::TextWrapping::no_max_width();
+    let galley = ui.painter().layout_job(job);
+    let overflow = (galley.size().x - room).max(0.0);
+    let id = ui.scope_id().with(("toc-heading-offset", n));
+    let mut offset: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(0.0);
+    if overflow > 0.0 {
+        let slide = heading_slide_id(ui);
+        let (down, origin, latest, step) = ui.input(|i| {
+            (i.pointer.any_down(), i.pointer.press_origin(), i.pointer.latest_pos(), i.pointer.delta())
+        });
+        // The first movement of a press decides what the press is: sideways on this
+        // heading slides it; anything else belongs to the list.
+        let mine = ui.data(|d| d.get_temp::<usize>(slide.with("row"))) == Some(n);
+        if down && origin.is_some_and(|o| r.contains(o)) {
+            let gone = latest.zip(origin).map_or(egui::Vec2::ZERO, |(l, o)| l - o);
+            let undecided = ui.data(|d| d.get_temp::<bool>(slide.with("decided"))).is_none();
+            if undecided && gone.length() > 8.0 {
+                ui.data_mut(|d| {
+                    d.insert_temp(slide.with("decided"), true);
+                    if gone.x.abs() > gone.y.abs() {
+                        d.insert_temp(slide, true);
+                        d.insert_temp(slide.with("row"), n);
+                    }
+                });
+            }
+        }
+        if down && mine {
+            offset = slide_heading(offset, overflow, step.x);
+            ui.data_mut(|d| d.insert_temp(id, offset));
+            ui.ctx().request_repaint();
+        }
+        if !down {
+            ui.data_mut(|d| {
+                d.remove::<bool>(slide);
+                d.remove::<bool>(slide.with("decided"));
+                d.remove::<usize>(slide.with("row"));
+            });
+        }
+    }
+    let shown = ui.painter().with_clip_rect(Rect::from_min_max(
+        pos2(at.x, r.min.y),
+        pos2(at.x + room, r.max.y),
+    ));
+    if overflow > 0.0 && offset <= 0.0 {
+        theme::elided(&shown, at, text, font, color, room);
+    } else {
+        let top = pos2(at.x - offset, at.y - galley.size().y / 2.0);
+        shown.galley(top, galley, color);
+    }
+}
+
 /// Draws the table of contents as a tree with fold-outs, the current page marked, and
 /// Previous and Next buttons.
 fn toc(app: &mut App, ui: &mut Ui) {
@@ -614,6 +697,13 @@ fn toc(app: &mut App, ui: &mut Ui) {
     let mut area = egui::ScrollArea::both()
         .id_salt(("toc", &path))
         .auto_shrink(false);
+    // While a finger slides a long heading sideways the list must not slide up or down.
+    if touch && ui.data(|d| d.get_temp::<bool>(heading_slide_id(ui))).unwrap_or(false) {
+        area = area.scroll_source(egui::scroll_area::ScrollSource {
+            drag: egui::scroll_area::DragScroll::Never,
+            ..Default::default()
+        });
+    }
     if collapse {
         area = area.vertical_scroll_offset(0.0);
     }
@@ -658,7 +748,7 @@ fn toc(app: &mut App, ui: &mut Ui) {
             let x = r.min.x + 29.0 + depth as f32 * if touch { 20.0 } else { 40.0 };
             // The current entry is filled blue with white writing.
             if touch {
-                touch_card(ui, r, here);
+                touch_card(ui, r, here, &resp);
             } else if here {
                 ui.painter().rect_filled(r, 0, theme::SERVICE);
             } else if resp.hovered() {
@@ -716,14 +806,8 @@ fn toc(app: &mut App, ui: &mut Ui) {
             let size = if touch { 17.0 } else { 15.0 };
             let font = if here { theme::ui_bold(size) } else { theme::ui_font(size) };
             if touch {
-                theme::elided(
-                    ui.painter(),
-                    pos2(x + 15.0, r.center().y),
-                    &label,
-                    font,
-                    color,
-                    r.max.x - x - 24.0,
-                );
+                heading_label(ui, r, n, pos2(x + 15.0, r.center().y), &label, font, color,
+                    r.max.x - x - 24.0 - 15.0);
             } else {
                 ui.painter().text(
                     pos2(x + 15.0, r.center().y),
@@ -810,7 +894,7 @@ fn mark_row(app: &App, ui: &mut Ui, mark: &PageMark, selected: bool) -> egui::Re
     let height = if touch { 48.0 } else { 31.0 };
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
     if touch {
-        touch_card(ui, r, selected);
+        touch_card(ui, r, selected, &resp);
     } else if selected {
         ui.painter().rect_filled(r, 0, theme::SERVICE);
         ui.painter()
@@ -1056,7 +1140,7 @@ fn notes(app: &mut App, ui: &mut Ui) {
                 continue;
             }
             if theme::touch() {
-                touch_card(ui, r, on);
+                touch_card(ui, r, on, &resp);
             } else if on {
                 ui.painter().rect_filled(r, 0, theme::SERVICE);
             } else if resp.hovered() {
@@ -1648,4 +1732,21 @@ fn text_row(
     ui.painter().galley(r.min + vec2(10.0, 1.0), g, color);
     theme::named(&resp, egui::accesskit::Role::Link, text);
     resp
+}
+
+#[cfg(test)]
+mod heading_tests {
+    use super::slide_heading;
+
+    #[test]
+    fn a_heading_slides_with_the_finger_and_stops_at_both_ends() {
+        // A finger moving left (negative) shows more of the end of the text.
+        assert_eq!(slide_heading(0.0, 80.0, -30.0), 30.0);
+        assert_eq!(slide_heading(70.0, 80.0, -30.0), 80.0);
+        // And moving right brings the start back, but never past it.
+        assert_eq!(slide_heading(30.0, 80.0, 20.0), 10.0);
+        assert_eq!(slide_heading(5.0, 80.0, 20.0), 0.0);
+        // Text that fits has nothing to slide.
+        assert_eq!(slide_heading(0.0, 0.0, -30.0), 0.0);
+    }
 }

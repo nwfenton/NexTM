@@ -98,6 +98,8 @@ pub struct TouchState {
     pub keyboard: f32,
     /// A pinch on the page text, added up until it is big enough for a size step.
     pinch: f32,
+    /// Whether a menu was open last frame (to tick when a long press opens one).
+    popup_open: bool,
     /// The app's icon, for the start page.
     icon: Option<TextureHandle>,
 }
@@ -120,6 +122,7 @@ impl Default for TouchState {
             page_area: Rect::NOTHING,
             keyboard: 0.0,
             pinch: 1.0,
+            popup_open: false,
             icon: None,
         }
     }
@@ -255,6 +258,7 @@ pub fn frame(app: &mut App, root: &mut Ui) {
     let screen = screen_of(app);
     receive_pictures(app, &ctx);
     keep_keyboard(app, &ctx);
+    feel_long_press(app, &ctx);
 
     let bare = |fill: Color32| egui::Frame::new().fill(fill);
     if app.top_inset > 0.0 {
@@ -367,6 +371,18 @@ fn screen_of(app: &App) -> Screen {
     } else {
         Screen::Reading
     }
+}
+
+/// Gives the tick Android gives when a held press opens a menu. A menu that opens while the
+/// finger is still down was opened by holding; one opened by a tap opens as it lifts.
+fn feel_long_press(app: &mut App, ctx: &egui::Context) {
+    let open = egui::Popup::is_any_open(ctx);
+    let held = ctx.input(|i| i.pointer.any_down());
+    if open && !app.touch.popup_open && held {
+        #[cfg(target_os = "android")]
+        crate::android::tick();
+    }
+    app.touch.popup_open = open;
 }
 
 /// Asks Android how tall the keyboard is, while something is being typed that
