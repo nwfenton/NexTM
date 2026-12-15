@@ -341,7 +341,7 @@ These are ours, not the original's: the keys Windows, Linux and Android
 keyboards already use. Tab, Shift+Tab, Enter, Esc; F6 and Shift+F6 between
 parts of the window; arrows, Page Up/Down, Space, Home, End to scroll; arrows in
 the contents tree; Ctrl, Alt and function-key shortcuts as listed in the app's
-help (F1). Android's Back key goes back. Not tried on Linux or Android.
+help (F1). Android's Back key goes back. Tested on Android (Hotwav TAB R9 Pro); little used on Linux.
 
 Scroll bars are 8 px wide at rest and 17 px under the pointer (chosen, not
 taken from the original).

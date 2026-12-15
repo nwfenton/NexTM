@@ -52,8 +52,8 @@ Building for Linux and Android, and what has been tried on each, is in the
 | System | State |
 |---|---|
 | Windows | Built and tested. |
-| Android | Builds and is signed; **never run on a real device yet.** Made for tablets first, phones second. |
-| Linux | Builds are expected to work; **not tried.** |
+| Android | Builds and is signed. The owner has tested it thoroughly on a Hotwav TAB R9 Pro tablet, with excellent results. Made for tablets first, phones second; phones are not yet tested. |
+| Linux | Builds, passes all tests and starts on x86-64 Linux. Little hands-on use so far. |
 
 ## Quick start
 
@@ -98,7 +98,9 @@ description of its purpose, so you can read the code from the top. The
 
 This is version **1.0.0**. Known limits:
 
-* The Android build has not been run on a device, and Linux has not been tried.
+* Android has been tested thoroughly on one tablet (Hotwav TAB R9 Pro) but not on other
+  devices or phones. Linux builds, passes its tests and starts, but has had little
+  hands-on use.
 * NexTM does not run automated diagnostics (they need test equipment on the
   vehicle) or open the original reader's author tools.
 * How it behaves against the running original has not been measured. It was
@@ -118,6 +120,4 @@ describe it in a public issue. Follow the steps in [GOVERNANCE.md](GOVERNANCE.md
 
 ## Licence
 
-The owner has not yet chosen a licence. Until one is added in a `LICENSE` file,
-all rights are reserved and no permission to copy, change or share the code is
-given.
+NexTM is released under the MIT licence; see the [LICENSE](LICENSE) file.

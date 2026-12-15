@@ -409,5 +409,6 @@ takes the whole width.
 * It does not change, repair or re-save your manual files.
 * A few very old or rare drawing formats are not drawn; Properties tells you
   which file is the problem.
-* The Linux version has been built but not yet tried, and the Android version has
-  not yet been tried on a device.
+* The Linux version builds, passes its tests and starts but has had little
+  hands-on use. The Android version has been tested thoroughly on a Hotwav TAB R9 Pro
+  tablet, but not on other devices.

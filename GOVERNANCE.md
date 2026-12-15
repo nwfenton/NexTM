@@ -108,9 +108,8 @@ issues or pull requests, and bar people who do not follow this.
 
 ## 9. Licence
 
-No licence has been chosen yet. Until the owner adds a `LICENSE` file, all
-rights are reserved. Contributors should wait for the licence before sending
-large changes, so that the terms they contribute under are clear.
+NexTM is released under the MIT licence (see `LICENSE`). Contributions are
+accepted under the same terms.
 
 ## 10. Changing this document
 
