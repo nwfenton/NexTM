@@ -12,7 +12,9 @@
 
 NexTM opens technical manuals delivered as `.iads` files and shows their pages,
 drawings, PDFs and videos in one window. It is written in pure Rust and runs on
-Windows, Linux and Android from the same code. It was built for one reason:
+Windows, Linux and Android from the same code. Downloads for each are on the
+[Releases page](https://github.com/nwfenton/NexTM/releases), and you can also
+[build it from source](#getting-nextm). It was built for one reason:
 searching a large manual should take a moment, not several minutes, and you
 should be able to narrow a search before you run it.
 
@@ -64,20 +66,31 @@ computer.
 
 ## Getting NexTM
 
-**Linux (x86-64):** version 1.1.0 is available as a download from the
-[Releases page](https://github.com/nwfenton/NexTM/releases). Get
-`NexTM-1.1.0-linux-x86_64.tar.gz` and its `.sha256` checksum file, then follow the
-install steps in the release notes. Windows and Android have no download package yet.
+You can download a release or build NexTM yourself from source.
 
-For every other system, or to build it yourself, NexTM is built from source:
+### Download a release (Windows, Linux, Android)
+
+Releases are on the **[Releases page](https://github.com/nwfenton/NexTM/releases)**:
+
+| System | What to download |
+|---|---|
+| Windows | `NexTM-windows-x64.zip`. Unzip it and run `NexTM.exe`. |
+| Linux (x86-64) | `NexTM-1.1.0-linux-x86_64.tar.gz`, with its `.sha256` checksum file. The install steps are in the release notes. |
+| Android | `NexTM-android-arm64.apk`. Open it on the device to install. |
+
+### Build from source
+
+NexTM builds from the same code on every system.
 
 1. Install Rust from <https://rustup.rs>.
-2. Get the code (`git clone https://github.com/<owner>/NexTM.git`).
+2. Get the code (`git clone https://github.com/nwfenton/NexTM.git`).
 3. In the project folder, run `cargo build --release`.
 4. Run `target/release/NexTM` (`NexTM.exe` on Windows).
 
 Building for Linux and Android, and what has been tried on each, is in the
 [development guide](docs/DEVELOPMENT.md).
+
+### What has been tested
 
 | System | State |
 |---|---|
