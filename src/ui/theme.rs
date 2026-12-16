@@ -98,6 +98,17 @@ pub fn touch() -> bool {
     TOUCH.with(|t| t.get())
 }
 
+/// How a list or page may be scrolled. In the touch layout a finger drag always scrolls:
+/// egui only turns drag-scrolling on after it has seen a touch, which made the very first
+/// drag of a session do nothing.
+pub fn scroll_source() -> egui::scroll_area::ScrollSource {
+    if touch() {
+        egui::scroll_area::ScrollSource { drag: egui::scroll_area::DragScroll::Always, ..Default::default() }
+    } else {
+        egui::scroll_area::ScrollSource::default()
+    }
+}
+
 // ---- Fonts ----
 
 /// The font for menus, buttons and other program text.

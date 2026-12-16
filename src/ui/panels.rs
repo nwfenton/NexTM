@@ -701,7 +701,7 @@ fn toc(app: &mut App, ui: &mut Ui) {
     let want = app.toc.want;
     let open = &app.toc.open[&path];
 
-    let mut area = egui::ScrollArea::both()
+    let mut area = egui::ScrollArea::both().scroll_source(theme::scroll_source())
         .id_salt(("toc", &path))
         .auto_shrink(false);
     // While a finger slides a long heading sideways the list must not slide up or down.
@@ -1009,7 +1009,7 @@ fn history(app: &mut App, ui: &mut Ui) {
     ui.add_space(14.0);
     let today = crate::store::local_day(crate::store::now());
     let mut chosen = None;
-    egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+    egui::ScrollArea::vertical().scroll_source(theme::scroll_source()).auto_shrink(false).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         // The history is newest first, so each heading's pages sit together.
         let mut groups: Vec<(String, Vec<&PageMark>)> = Vec::new();
@@ -1130,7 +1130,7 @@ fn notes(app: &mut App, ui: &mut Ui) {
         app.notes.category.as_ref().is_none_or(|c| app.store.notes[i].category == *c)
     });
     let mut chosen = None;
-    egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+    egui::ScrollArea::vertical().scroll_source(theme::scroll_source()).auto_shrink(false).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         let heading = format!("Public Notes ({})", list.len());
         if !group_header(ui, &heading, ui.scope_id().with("notes")) {
@@ -1214,7 +1214,7 @@ pub fn touch_page_notes(app: &mut App, ui: &mut Ui) -> bool {
     let body = Rect::from_min_max(pos2(full.min.x + 10.0, full.min.y + 64.0), pos2(full.max.x - 10.0, full.max.y - 70.0));
     ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
         ui.visuals_mut().override_text_color = Some(theme::INK);
-        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        egui::ScrollArea::vertical().scroll_source(theme::scroll_source()).auto_shrink(false).show(ui, |ui| {
             if list.is_empty() {
                 ui.add_space(8.0);
                 ui.label("No notes on this page yet. Tap Add note to make one.");
@@ -1300,7 +1300,7 @@ pub fn page_notes(app: &mut App, ui: &mut Ui) {
     let mut edit = None;
     ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
         ui.visuals_mut().override_text_color = Some(Color32::BLACK);
-        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        egui::ScrollArea::vertical().scroll_source(theme::scroll_source()).auto_shrink(false).show(ui, |ui| {
             for &i in &list {
                 let n = &app.store.notes[i];
                 let resp = egui::Frame::new()
@@ -1581,7 +1581,7 @@ fn search_panel(app: &mut App, ui: &mut Ui) {
             ui.label(egui::RichText::new("Recent searches").color(theme::PANEL_SOFT));
             clear = ui.small_button("Clear").clicked();
         });
-        egui::ScrollArea::vertical().id_salt("recent").auto_shrink(false).show(ui, |ui| {
+        egui::ScrollArea::vertical().scroll_source(theme::scroll_source()).id_salt("recent").auto_shrink(false).show(ui, |ui| {
             for t in &recent {
                 ui.horizontal(|ui| {
                     ui.add_space(10.0);
@@ -1633,7 +1633,7 @@ fn search_panel(app: &mut App, ui: &mut Ui) {
         chosen = Some((r, h, block, false));
     }
     let many = app.search.results.len() > 1;
-    egui::ScrollArea::vertical().id_salt("results").auto_shrink(false).show(ui, |ui| {
+    egui::ScrollArea::vertical().scroll_source(theme::scroll_source()).id_salt("results").auto_shrink(false).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
         let width = ui.available_width() - 24.0;
         for (n, &(r, h)) in app.search.order.iter().take(app.search.shown).enumerate() {

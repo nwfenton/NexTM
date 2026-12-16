@@ -858,6 +858,11 @@ fn a_popped_out_figure_turns_its_sheets() {
 
 /// A made-up manual with the kinds of link the newer pages use.
 fn with_links(name: &str, page_file: &str) -> Rig {
+    with_links_on(name, page_file, false)
+}
+
+/// The same manual, in the Touch layout if `touch`.
+fn with_links_on(name: &str, page_file: &str, touch: bool) -> Rig {
     let dataset = "<Dataset><Id>LINKS</Id><Weapsys>Links</Weapsys><TocFilepath>toc.xml</TocFilepath></Dataset>";
     let toc = r#"<toc><tocEntry title="LINKS"><tocEntry title="Front" filename="wp/front.xml"/>
 <tocEntry title="Parts" filename="wp/parts.xml"/><tocEntry title="Long" filename="wp/long.xml"/></tocEntry></toc>"#;
@@ -894,7 +899,7 @@ trailer<</Root 1 0 R>>\n%%EOF";
         ("wp/c.svg", c),
         ("wp/micg/guide.pdf", pdf),
     ];
-    let mut rig = Rig::new(name);
+    let mut rig = if touch { Rig::touch(name) } else { Rig::new(name) };
     std::fs::create_dir_all(&rig.dir).unwrap();
     let file = rig.dir.join("links.iads");
     std::fs::write(&file, crate::practice::package(&files).unwrap()).unwrap();
@@ -1802,3 +1807,48 @@ fn page_text_is_drawn_in_both_layouts() {
         );
     }
 }
+
+/// A finger sliding from one spot to another, as the phone reports it: touch events and
+/// the pointer events that go with them.
+fn finger_drag(rig: &mut Rig, from: Pos2, to: Pos2) {
+    let id = egui::TouchId(1);
+    let touch = |phase, pos| Event::Touch { device_id: egui::TouchDeviceId(1), id, phase, pos, force: None };
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    rig.time += 1.0;
+    rig.step(vec![Event::PointerMoved(from)]);
+    rig.step(vec![touch(egui::TouchPhase::Start, from), button(from, true)]);
+    for n in 1..=8 {
+        let at = from + (to - from) * (n as f32 / 8.0);
+        rig.step(vec![Event::PointerMoved(at), touch(egui::TouchPhase::Move, at)]);
+    }
+    rig.step(vec![touch(egui::TouchPhase::End, to), button(to, false), Event::PointerGone]);
+    rig.settle();
+}
+
+#[test]
+fn a_finger_dragged_up_the_page_scrolls_it_wherever_it_lands() {
+    let mut rig = with_links_on("touch-scroll", "wp/long.xml", true);
+    // Start the drag at many heights and widths: on a line of text, between lines, in the margin.
+    let mut failures = Vec::new();
+    for _ in 0..5 {
+        rig.step(Vec::new());
+    }
+    for y in (120..800).step_by(23) {
+        for x in [400.0_f32, 20.0, 60.0, 130.0] {
+            rig.press(egui::Key::Home);
+            rig.settle();
+            assert_eq!(page(&rig).top_block, 0);
+            finger_drag(&mut rig, pos2(x, y as f32), pos2(x, y as f32 - 300.0));
+            if page(&rig).top_block == 0 {
+                failures.push((x, y));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "the page did not scroll when a finger started at {failures:?}");
+}
+

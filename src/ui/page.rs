@@ -1778,7 +1778,7 @@ impl PageState {
             ui.set_clip_rect(rect.intersect(ui.clip_rect()));
             watermark(ui, rect, &env.manual.dataset.watermark);
             ui.visuals_mut().override_text_color = Some(INK);
-            let mut area = egui::ScrollArea::vertical()
+            let mut area = egui::ScrollArea::vertical().scroll_source(theme::scroll_source())
                 .id_salt(("page", self.doc, env.path))
                 .auto_shrink(false);
             if to_top {
@@ -3233,7 +3233,7 @@ impl PageState {
             }
         };
         if total > avail + 1.0 {
-            egui::ScrollArea::horizontal().id_salt(("table", at.top)).show(ui, |ui| {
+            egui::ScrollArea::horizontal().scroll_source(theme::scroll_source()).id_salt(("table", at.top)).show(ui, |ui| {
                 draw(self, ui, actions);
                 ui.add_space(12.0);
                 keys::sideways(ui, Pane::Text);
@@ -3401,10 +3401,10 @@ impl PageState {
             byte = end;
         }
         let galley = ui.painter().layout_job(job);
-        let (rect, response) = ui.allocate_exact_size(
-            vec2(width, galley.size().y),
-            Sense::CLICK | Sense::DRAG,
-        );
+        // On a touch screen a paragraph must not take the drag (it would stop the page
+        // scrolling whenever a finger lands on a line); a press still taps and holds.
+        let sense = if theme::touch() { Sense::CLICK } else { Sense::CLICK | Sense::DRAG };
+        let (rect, response) = ui.allocate_exact_size(vec2(width, galley.size().y), sense);
         let origin = if spec.center { pos2(rect.center().x, rect.min.y) } else { rect.min };
         if let Some(m) = &wanted {
             let first = egui::text::CCursor::new(text[..m.start].chars().count());

@@ -804,7 +804,7 @@ fn tab_grid(app: &mut App, ui: &mut Ui) {
     let height = width * 0.66 + 48.0;
     let mut close = None;
     let mut choose = None;
-    egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+    egui::ScrollArea::vertical().scroll_source(theme::scroll_source()).auto_shrink(false).show(ui, |ui| {
         let top = ui.max_rect().min;
         let rows = app.tabs.len().div_ceil(columns);
         ui.allocate_space(vec2(full.width(), gap + rows as f32 * (height + gap)));
@@ -1360,7 +1360,7 @@ fn home(app: &mut App, ui: &mut Ui) {
     let width = (body.width() - 48.0).min(960.0);
     let left = body.center().x - width / 2.0;
     ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
-        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        egui::ScrollArea::vertical().scroll_source(theme::scroll_source()).auto_shrink(false).show(ui, |ui| {
             // Measured from the top of what scrolls, so that it moves with it.
             let origin = pos2(left, ui.max_rect().min.y);
             let mut y = 22.0;
@@ -1540,7 +1540,7 @@ fn library_page(app: &mut App, ui: &mut Ui) {
             theme::PANEL_SOFT,
         );
     }
-    egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+    egui::ScrollArea::vertical().scroll_source(theme::scroll_source()).auto_shrink(false).show(ui, |ui| {
         let top = ui.max_rect().min;
         let rows = items.len().div_ceil(columns);
         ui.allocate_space(vec2(full.width(), gap + rows as f32 * (250.0 + gap) + 90.0));
@@ -1588,7 +1588,7 @@ fn settings(app: &mut App, ui: &mut Ui) {
     let full = ui.max_rect();
     let width = (full.width() - 32.0).min(760.0);
     let left = full.center().x - width / 2.0;
-    egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+    egui::ScrollArea::vertical().scroll_source(theme::scroll_source()).auto_shrink(false).show(ui, |ui| {
         let origin = pos2(left, ui.max_rect().min.y);
         let mut y = 12.0;
         let cardrow = |ui: &mut Ui, y: &mut f32, rows: usize| -> Vec<Rect> {

@@ -96,7 +96,7 @@ description of its purpose, so you can read the code from the top. The
 
 ## Status
 
-This is version **1.2.2**. Known limits:
+This is version **1.2.3**. Known limits:
 
 * The Android build has been tried on one tablet only (held sideways; portrait and phones come later), and Linux has not been tried.
 * NexTM does not run automated diagnostics (they need test equipment on the

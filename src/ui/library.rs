@@ -292,7 +292,7 @@ fn table(app: &mut App, ui: &mut Ui, items: &[LibraryItem], pick: &mut Option<Pi
     let widths = column_widths(width);
     column_headings(ui);
 
-    egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+    egui::ScrollArea::vertical().scroll_source(theme::scroll_source()).auto_shrink(false).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         for item in items {
             let (row, resp) = ui.allocate_exact_size(vec2(width, 96.0), Sense::click());
@@ -351,7 +351,7 @@ fn table(app: &mut App, ui: &mut Ui, items: &[LibraryItem], pick: &mut Option<Pi
 /// Draws the tile view (a cover and name per manual).
 fn tiles(app: &mut App, ui: &mut Ui, items: &[LibraryItem], pick: &mut Option<Pick>) {
     let ctx = ui.ctx().clone();
-    egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+    egui::ScrollArea::vertical().scroll_source(theme::scroll_source()).auto_shrink(false).show(ui, |ui| {
         ui.add_space(12.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(14.0, 14.0);
@@ -433,7 +433,7 @@ pub fn files(
         ui.label(format!("{} of {} files", found.len(), manual.pkg.entries.len()));
     });
     ui.add_space(4.0);
-    egui::ScrollArea::vertical()
+    egui::ScrollArea::vertical().scroll_source(theme::scroll_source())
         .auto_shrink(false)
         .show_rows(ui, 24.0, found.len(), |ui, range| {
             for &i in &found[range] {
