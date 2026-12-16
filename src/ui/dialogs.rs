@@ -868,6 +868,13 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     ui.set_width(ui.available_width());
             for (version, changes) in [
                 (
+                    "1.3.1",
+                    &[
+                        "Help and the User Manual now match the program: the Touch or Desktop switch, Release Notes, where Linux keeps its data, and what has been tried on Android and Linux.",
+                        "The Help box has a line on switching between Touch and Desktop.",
+                    ][..],
+                ),
+                (
                     "1.3",
                     &[
                         "Release Notes now scrolls inside its box, so a long list no longer runs off the page.",
