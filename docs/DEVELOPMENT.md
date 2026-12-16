@@ -9,8 +9,8 @@ see the [User Manual](USER_MANUAL.md) (also inside the program, under
 | System | Command | State |
 |---|---|---|
 | Windows | `cargo build --release` | built and tested |
-| Linux | `cargo build --release` (on the Linux machine) | not tried |
-| Android | `cargo apk build --release` (needs the Android SDK, NDK and `cargo-apk`) | builds and is signed; never run on a device |
+| Linux | `cargo build --release` (on the Linux machine) | a 1.1.0 package was built elsewhere and reported to pass the tests and start; the current version has not been built or run on Linux |
+| Android | `cargo apk build --release` (needs the Android SDK, NDK and `cargo-apk`) | builds, is signed, and runs on one tablet |
 
 * Install Rust from <https://rustup.rs>. The project builds with the stable toolchain.
 * `cargo build` makes a debug build (about two minutes; it is optimised, so it
@@ -27,7 +27,8 @@ see the [User Manual](USER_MANUAL.md) (also inside the program, under
 
 Install the usual windowing libraries first (X11 or Wayland, plus `libxkbcommon`
 and `libgl`). `packaging/linux` holds the icons and a menu entry to copy into
-`/usr/share` or `~/.local/share`. The Linux build has not been tried.
+`/usr/share` or `~/.local/share`. The current version has not been built or run on
+Linux; settings are kept in `~/.local/share/nextm` (or under `XDG_DATA_HOME`).
 
 ### Android
 
@@ -56,10 +57,9 @@ Notes:
 * Delete the old `NexTM.apk` before building, or you may copy a stale file.
 * To sideload: with USB debugging on, `adb install -r NexTM-android-arm64.apk`.
   It is a 64-bit ARM build for Android 8.0 or newer.
-* Not yet checked on a device: that Android lets the app read manual files after
-  **Allow access to files**, and that the on-screen keyboard types into the
-  search box. Opening a PDF in another program is not expected to work on
-  Android yet.
+* Not yet checked on a device: Android's own word-selection handles (the Touch
+  interface has its own copy menu instead), a phone, and a tablet held upright.
+  Opening a PDF in another program is not expected to work on Android yet.
 
 ### Icons
 
@@ -119,7 +119,7 @@ the library directly.
 | `ui/page.rs` | Draws a page of a manual and handles clicks on it. |
 | `ui/viewer.rs` | The drawing, PDF and video pane. |
 | `ui/dialogs.rs` | Pop-up windows, including NexTM's own file list. |
-| `ui/touch.rs` | The Touch layout (Android's default): top and bottom bars, drawer, page of tabs, sheet, start page, library, settings. Draws from the same `App` state as the Desktop layout; see below. |
+| `ui/touch.rs` | The Touch layout (Android's default, and a choice on every system): top and bottom bars, drawer, notes tab and drawer, page of tabs, sheet, start page, library, settings. Draws from the same `App` state as the Desktop layout; see below. |
 | `ui/manual_view.rs` | Shows the built-in user manual. |
 | `ui/keys.rs` | Keyboard control: which part of the window has focus and what the keys do. |
 | `ui/theme.rs` | Colours, fonts, icons, pop-up list style. |
@@ -187,9 +187,14 @@ something the code no longer does is worse than none.
   for format corrections and minor bug fixes; the **second digit** for new
   features and widespread changes to the interface; the **first digit** for new
   major capabilities.
-* A release is a commit that changes the version, a matching entry in the
-  **Release Notes** box (`ui/dialogs.rs`), and a tag named `vMAJOR.MINOR.PATCH`.
-* Build output, the Android file and signing keys are never committed.
+* A release is a commit that changes the version (`Cargo.toml`, `Cargo.lock` and
+  the version in the README's Status section), a matching entry in the
+  **Release Notes** box (`ui/dialogs.rs`), and one GitHub release for each system,
+  tagged `android-vMAJOR.MINOR.PATCH` (with `NexTM-android-arm64.apk`) and
+  `windows-vMAJOR.MINOR.PATCH` (with `NexTM-windows-x64.zip`); Linux uses
+  `linux-v…`. The first tag of all is `v1.0.0`.
+* Build output, the Android file and signing keys are never committed; the files
+  are attached to the GitHub releases instead.
 
 ## 6. Untrusted input and its limits
 

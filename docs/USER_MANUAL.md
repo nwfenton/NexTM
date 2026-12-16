@@ -308,6 +308,10 @@ Set the name that goes on your notes under **Edit → User Settings**.
   Very Small to Very Large. Ctrl and + or − change the document size, and
   Ctrl+0 returns to the usual one.
 * **Display in-line figures.**
+* **Interface**: Touch or Desktop (see "Choosing between Touch and Desktop" in
+  section 13). The same choice is under **View → Interface**.
+
+**Help → Release Notes** lists what changed in each version, newest first.
 
 **View** switches between a normal window and **Full Screen** (F11), and opens
 each side panel.
@@ -349,8 +353,9 @@ list.
 
 * Your manuals stay where they are. They are only read.
 * History, notes, favourites, the library list, settings and search indexes are
-  kept in your user folder: `%APPDATA%\NexTM` on Windows, and the program's own
-  folder on Android. Search indexes can be rebuilt at any time.
+  kept in your user folder: `%APPDATA%\NexTM` on Windows, `~/.local/share/nextm`
+  on Linux, and the program's own folder on Android. Search indexes can be
+  rebuilt at any time.
 * Temporary PDFs and file copies are kept in the system temporary folder and
   removed when NexTM next starts.
 * NexTM does not send anything anywhere. It has no accounts and uses no network,
@@ -490,8 +495,9 @@ for example on a touch-screen laptop, and the choice is remembered.
 * It does not change, repair or re-save your manual files.
 * A few very old or rare drawing formats are not drawn; Properties tells you
   which file is the problem.
-* The Linux version has been built but not yet tried. The Touch interface is laid
-  out for a tablet held sideways; a phone, or a tablet held upright, comes later.
+* The current version has not been built or run on Linux (a 1.1.0 Linux package was
+  made and reported to start). The Touch interface is laid out for a tablet held
+  sideways; a phone, or a tablet held upright, comes later.
 
 ## 15. Licence, name and icon
 

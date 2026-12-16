@@ -518,6 +518,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 ("Open in a new tab", "Ctrl-click or middle-click a link."),
                 ("Pictures and links", "A click shows a figure in the pane beside the text. Right-click a link or picture to open it in its own window or a new tab, or to see its properties."),
                 ("Other files", "The folder button in the table of contents lists PDFs, videos and graphics."),
+                ("Touch or Desktop", "View → Interface switches between the large-button Touch layout and this one."),
             ];
             let keyboard = [
                 ("Move around", "Tab and Shift+Tab go from one thing to the next, Enter opens it, Esc steps back. F6 goes to the next part of the window."),

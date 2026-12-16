@@ -2,7 +2,7 @@
 
 This plan comes from looking at all 16 reference pictures (01, 02, 04 to 17; there
 is no 03), the brand sheet, and the code. **It was approved with the changes in
-section 5, and built (version 1.1.0; later changes are in 1.2.0).**
+section 5, and built (version 1.1.0; later changes are in 1.2 and 1.3).**
 
 ## 1. How it will be built
 
@@ -11,8 +11,9 @@ section 5, and built (version 1.1.0; later changes are in 1.2.0).**
   status line. A new setting, **Interface = Touch or Desktop**, chooses between that
   and a new function that draws the Touch layout. Both call the same code for
   pages, search, notes, history, cart, printing and so on, so nothing is copied.
-* **Android only.** On Windows and Linux the setting does not exist and the Desktop
-  layout is always used. The Windows program does not change.
+* **Android first.** The plan was for Android only. Since version 1.3 every system
+  offers the switch (View → Interface); Android starts on Touch and a computer
+  starts on Desktop, so the Windows program looks the same until Touch is chosen.
 * **Switching at once.** The open manual, tabs, pages, scroll positions, history,
   search and cart live in the program, not in the layout, so a switch only changes
   what is drawn. The choice is saved with the other settings.

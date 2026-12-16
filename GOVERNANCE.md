@@ -87,18 +87,20 @@ This is the most important rule.
 
 ## 7. Releases and versions
 
-* Versions follow [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`.
-  Fixes raise the last number, new features the middle one, and changes that
-  break saved data or how people use the program the first.
+* Versions are `MAJOR.MINOR.PATCH`, counted as the owner has set out: the last
+  number rises for format corrections and minor bug fixes, the middle one for new
+  features and widespread changes to the interface, and the first for new major
+  capabilities.
 * The version is set in one place, `Cargo.toml`.
 * A release is a commit that sets the version and adds its Release Notes entry,
-  followed by a tag named `vMAJOR.MINOR.PATCH` (the first is `v1.0.0`).
+  followed by one GitHub release for each system (`android-v1.3.0`,
+  `windows-v1.3.0`, and so on) with its file attached. The first tag is `v1.0.0`.
 * Only the owner (or a maintainer the owner names) makes a release.
 * Build output and the Android file are made from a tag; they are not
   committed.
 * A platform is described as supported only once it has been run. Today that is
-  Windows; Android has been built but not run on a device, and Linux has not
-  been tried. Release notes must say so honestly.
+  Windows, and Android on one tablet; a Linux 1.1.0 package was made but the
+  current version has not been run on Linux. Release notes must say so honestly.
 
 ## 8. Conduct
 
