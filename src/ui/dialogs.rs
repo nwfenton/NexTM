@@ -867,7 +867,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     ui.set_width(ui.available_width());
             for (version, changes) in [
                 (
-                    "1.2.3",
+                    "1.3",
                     &[
                         "Release Notes now scrolls inside its box, so a long list no longer runs off the page.",
                         "The contents panel's Previous, Next and Collapse all buttons are smaller and fit one line.",
