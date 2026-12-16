@@ -455,9 +455,19 @@ fn reached(ds: &Dataset, node: usize, page: &super::page::PageState) -> usize {
     best.0
 }
 
+/// The widths of the contents panel's top buttons: all four controls (Previous, Next,
+/// Collapse all, the package files icon) fit one line in the default panel width.
+const PREVIOUS_W: f32 = 74.0;
+const NEXT_W: f32 = 56.0;
+const COLLAPSE_W: f32 = 94.0;
+const FILES_W: f32 = 30.0;
+const GAP: f32 = 8.0;
+/// Room the whole top line needs: edge, three buttons, the icon, the gaps and the right edge.
+const TOP_LINE: f32 = 6.0 + PREVIOUS_W + NEXT_W + COLLAPSE_W + FILES_W + 3.0 * GAP + 8.0;
+
 /// The "Collapse all" button of the contents panel.
 fn collapse_button(ui: &mut Ui) -> bool {
-    theme::panel_button(ui, "Collapse all", 108.0, true)
+    theme::panel_button(ui, "Collapse all", COLLAPSE_W, true)
         .on_hover_text("Close every fold-out in the table of contents")
         .clicked()
 }
@@ -565,26 +575,26 @@ fn toc(app: &mut App, ui: &mut Ui) {
     ui.add_space(10.0);
     ui.horizontal(|ui| {
         ui.add_space(6.0);
-        ui.spacing_mut().item_spacing.x = 12.0;
-        if theme::panel_button(ui, "Previous", 88.0, previous.is_some()).clicked() {
+        ui.spacing_mut().item_spacing.x = GAP;
+        if theme::panel_button(ui, "Previous", PREVIOUS_W, previous.is_some()).clicked() {
             if let Some(p) = previous.clone() {
                 app.go(&ctx, p, Jump::Top);
             }
         }
-        if theme::panel_button(ui, "Next", 88.0, next.is_some()).clicked() {
+        if theme::panel_button(ui, "Next", NEXT_W, next.is_some()).clicked() {
             if let Some(p) = next.clone() {
                 app.go(&ctx, p, Jump::Top);
             }
         }
-        // On a narrow panel this goes on a line of its own.
-        if ui.available_width() >= 150.0 {
+        // On a very narrow panel (a phone) this goes on a line of its own.
+        if ui.max_rect().width() >= TOP_LINE {
             collapse |= collapse_button(ui);
         }
         // PDFs, videos and graphics carried inside the package.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(8.0);
             let tip = "All files in this package";
-            if theme::icon_button(ui, Icon::Folder, vec2(30.0, 30.0), theme::PANEL_SOFT, tip)
+            if theme::icon_button(ui, Icon::Folder, vec2(FILES_W, 30.0), theme::PANEL_SOFT, tip)
                 .clicked()
             {
                 app.go(&ctx, Place::Files { manual: path.clone() }, Jump::Top);
@@ -592,7 +602,7 @@ fn toc(app: &mut App, ui: &mut Ui) {
         });
     });
     // The line above was too full to take it.
-    if ui.max_rect().width() < 6.0 + 88.0 * 2.0 + 24.0 + 150.0 {
+    if ui.max_rect().width() < TOP_LINE {
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             ui.add_space(6.0);

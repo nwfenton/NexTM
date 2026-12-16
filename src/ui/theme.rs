@@ -629,7 +629,7 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, size: Vec2, color: Color32, tip: &st
 
 /// The outlined button used at the top of side panels.
 pub fn panel_button(ui: &mut Ui, text: &str, width: f32, enabled: bool) -> Response {
-    let height = if touch() { 48.0 } else { 38.0 };
+    let height = if touch() { 40.0 } else { 32.0 };
     let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     let hover = enabled && response.hovered();
     // "Next" is the action button; the others are outlined.
@@ -641,7 +641,7 @@ pub fn panel_button(ui: &mut Ui, text: &str, width: f32, enabled: bool) -> Respo
         (true, false) => (Color32::WHITE, SERVICE, SERVICE),
     };
     ui.painter().rect(rect, 0, fill, Stroke::new(1.0, edge), StrokeKind::Inside);
-    ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, ui_font(15.0), ink);
+    ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, ui_font(14.0), ink);
     if hover {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
