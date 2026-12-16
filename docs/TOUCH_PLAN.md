@@ -2,7 +2,7 @@
 
 This plan comes from looking at all 16 reference pictures (01, 02, 04 to 17; there
 is no 03), the brand sheet, and the code. **It was approved with the changes in
-section 5, and built (version 1.1.0).**
+section 5, and built (version 1.1.0; later changes are in 1.2.0).**
 
 ## 1. How it will be built
 

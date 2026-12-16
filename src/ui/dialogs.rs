@@ -862,6 +862,14 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             ui.add_space(6.0);
             for (version, changes) in [
                 (
+                    "1.2",
+                    &[
+                        "Touch: holding a finger on page text opens a menu that works on the word under it (copy it, copy the paragraph, select text, search for it) as well as the usual choices. Words are no longer lit by a touch.",
+                        "Touch: a yellow tab at the edge of the page pulls out a drawer with the page's notes and an Add note button.",
+                        "References that showed \"[Unresolved Link]\" but worked when tapped now read as the heading, step, item or task they lead to.",
+                    ][..],
+                ),
+                (
                     "1.1",
                     &[
                         "Android: a Touch interface, the default there: a top bar, a bottom bar, a drawer, a page of tabs with pictures, a sheet of page actions and a settings page.",
@@ -870,9 +878,6 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         "Find on page along the bottom, above the keyboard.",
                         "Android is held sideways for now.",
                         "NexTM is released under the MIT License. See Help, License and About for who holds the rights and what the name and icon are.",
-                        "References that showed \"[Unresolved Link]\" but worked when tapped now read as the heading, step, item or task they lead to.",
-                        "Touch: holding a finger on page text opens a menu that works on the word under it (copy it, copy the paragraph, select text, search for it) as well as the usual choices. Words are no longer lit by a touch.",
-                        "Touch: a yellow tab at the edge of the page pulls out a drawer with the page's notes and an Add note button.",
                         "In the contents list on a touch screen, drag a long heading sideways to read the rest of it.",
                         "Lists show a shade under the finger, and holding a press to open a menu gives a short tick.",
                         "Symbols that manuals write as names, such as an asterisk, percent sign, triangle bullets and block marks, now draw correctly, as does text that was escaped twice.",

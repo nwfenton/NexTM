@@ -183,7 +183,10 @@ something the code no longer does is worse than none.
 ## 5. Version and releases
 
 * The version is set in one place, `Cargo.toml`, and is shown in the About box.
-  It follows [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`.
+  It is `MAJOR.MINOR.PATCH`, counted as the owner has set out: the **last digit**
+  for format corrections and minor bug fixes; the **second digit** for new
+  features and widespread changes to the interface; the **first digit** for new
+  major capabilities.
 * A release is a commit that changes the version, a matching entry in the
   **Release Notes** box (`ui/dialogs.rs`), and a tag named `vMAJOR.MINOR.PATCH`.
 * Build output, the Android file and signing keys are never committed.
