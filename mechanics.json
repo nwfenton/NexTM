@@ -96,6 +96,7 @@
     {"name": "Greek letters and signs written as names", "group": "pages", "value": "&Sigma; &alpha; &beta; &plus; &dash; and the ISO and HTML name sets are drawn as the character", "source": "a large package contents file and pages (names found in the text; the original draws the character)"},
     {"name": "choice with no applicability of its own", "group": "configuration", "value": "kept as @<group>/<label>", "source": "a vehicle package dataset (Select Vehicle Platform)"},
     {"name": "maintenance chart columns", "group": "pages", "value": "group, component, function, C, F, H, D, tools, remarks", "source": "a large package chart style sheet (macwp)"},
-    {"name": "Android file list row height", "group": "android", "value": 46, "unit": "points", "estimated": true}
+    {"name": "Android file list row height", "group": "android", "value": 46, "unit": "points", "estimated": true},
+    {"name": "words of a same-page reference with no number", "group": "pages", "value": "heading, Item n, step n, task heading, else first 8 words", "estimated": true}
   ]
 }

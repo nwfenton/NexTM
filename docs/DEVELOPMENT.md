@@ -149,7 +149,7 @@ it that way:
 * The soft keyboard does not resize the window. `android::keyboard_height` reports
   how tall it is, and the find bar and dialogs are lifted above it.
 * To look at the Touch layout on a computer, use `--touch` with `--size 1506x941`
-  and `--screen home|library|tabs|settings|sheet|help|figure|figure-full`, then
+  and `--screen home|library|tabs|settings|sheet|help|notes-tray|figure|figure-full`, then
   `--screenshot FILE.png`, on the practice manual or a public demo manual only.
 
 `MECHANICS.md` (and the matching `mechanics.json`) records how the original

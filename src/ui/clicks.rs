@@ -1690,3 +1690,67 @@ fn sliding_a_contents_heading_sideways_does_not_open_it() {
     assert_eq!(here(&rig), before, "a sideways drag opened a page");
     assert!(rig.app.touch.drawer.is_some(), "the drawer closed");
 }
+
+#[test]
+fn the_touch_layout_has_a_notes_tab_that_pulls_out_a_drawer() {
+    let mut rig = touch_seal_page("touch-notes");
+    // A tab at the edge, even with no note on the page.
+    assert!(rig.find("Show the notes of this page (0 notes)").is_some(), "{}", rig.names());
+    rig.click("Show the notes of this page (0 notes)");
+    assert!(rig.app.touch.notes_open);
+    assert!(rig.find("Add note").is_some() && rig.find("Close the notes").is_some(), "{}", rig.names());
+    // Adding a note from the drawer.
+    rig.click("Add note");
+    rig.type_into(Role::MultilineTextInput, "Check the groove");
+    rig.click("Save");
+    assert_eq!(rig.app.store.notes.len(), 1);
+    assert!(rig.find("Edit note: Check the groove").is_some(), "{}", rig.names());
+    // Back puts the drawer away, and the tab then says there is one note.
+    let ctx = rig.ctx.clone();
+    assert!(super::touch::back(&mut rig.app, &ctx));
+    rig.settle();
+    assert!(!rig.app.touch.notes_open);
+    assert!(rig.find("Show the notes of this page (1 note)").is_some(), "{}", rig.names());
+    // A drag across the page, from the tab, pulls it out too; the close button pushes it in.
+    let tab = rig.find("Show the notes of this page (1 note)").unwrap();
+    rig.drag(tab, tab - vec2(80.0, 0.0));
+    assert!(rig.app.touch.notes_open, "dragging the tab did not open the notes");
+    rig.click("Close the notes");
+    rig.settle();
+    assert!(!rig.app.touch.notes_open);
+    // The desktop layout is untouched by all this.
+    let desktop = Rig::new("touch-notes-desktop");
+    assert!(desktop.find("Show the notes of this page (0 notes)").is_none());
+}
+
+/// Hold a finger on `pos` for `seconds` (a touch, which the pointer events alone are not).
+fn hold(rig: &mut Rig, pos: Pos2, seconds: f64) {
+    let id = egui::TouchId(1);
+    let touch = |phase| Event::Touch { device_id: egui::TouchDeviceId(1), id, phase, pos, force: None };
+    let button = |pressed| Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    rig.time += 1.0;
+    rig.step(vec![Event::PointerMoved(pos)]);
+    rig.step(vec![touch(egui::TouchPhase::Start), button(true)]);
+    for _ in 0..(seconds / 0.05) as usize {
+        rig.step(Vec::new());
+    }
+}
+
+#[test]
+fn holding_a_finger_on_the_page_text_offers_copy_and_search_for_the_word() {
+    let mut rig = touch_seal_page("touch-hold");
+    let spot = page(&rig).link_spots.first().map(|s| s.0.center()).expect("no link on the page");
+    hold(&mut rig, spot, 1.2);
+    let names = rig.names();
+    assert!(names.contains("Copy this paragraph"), "{names}");
+    assert!(names.contains("Select text…") && names.contains("Search the manual for"), "{names}");
+    // The same menu keeps what a held link always offered.
+    assert!(names.contains("Open in a new tab") || names.contains("Copy “"), "{names}");
+    rig.click("Copy this paragraph");
+    assert_eq!(rig.app.message.as_ref().map(|m| m.0.as_str()), Some("Copied."));
+}

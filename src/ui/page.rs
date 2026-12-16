@@ -233,6 +233,9 @@ pub struct PageState {
     /// it was opened on.
     file_menu: Option<viewer::Menu>,
     file_menu_for: Option<Offer>,
+    /// On a touch screen, the word that was held down and the paragraph it is in; the list
+    /// above then also offers to copy and search them.
+    text_pick: Option<(String, String)>,
     /// The id or callout number lit up on the drawing.
     callout: Option<String>,
     viewer: Viewer,
@@ -331,6 +334,7 @@ impl PageState {
             menu_on: 0,
             file_menu: None,
             file_menu_for: None,
+            text_pick: None,
             callout: None,
             viewer: Viewer::default(),
             target: None,
@@ -785,6 +789,16 @@ impl PageState {
         if file.is_some() {
             choices.push(("Properties…".to_string(), "props".to_string()));
         }
+        if let Some((word, _)) = &self.text_pick {
+            if !word.is_empty() {
+                choices.push((format!("Copy “{word}”"), "copy-word".to_string()));
+            }
+            choices.push(("Copy this paragraph".to_string(), "copy-paragraph".to_string()));
+            choices.push(("Select text…".to_string(), "select".to_string()));
+            if !word.is_empty() {
+                choices.push((format!("Search the manual for “{word}”"), "search".to_string()));
+            }
+        }
         if choices.is_empty() {
             return;
         }
@@ -808,6 +822,17 @@ impl PageState {
     /// Do what was asked: "pane", "window", "tab" or "props".
     fn act_on(&mut self, env: &Env, offer: &Offer, what: &str, actions: &mut Vec<Action>) {
         let manual = env.path.to_path_buf();
+        if matches!(what, "copy-word" | "copy-paragraph" | "select" | "search") {
+            if let Some((word, paragraph)) = self.text_pick.take() {
+                actions.push(match what {
+                    "copy-word" => Action::Copy(word),
+                    "copy-paragraph" => Action::Copy(paragraph),
+                    "select" => Action::SelectText(paragraph),
+                    _ => Action::SearchFor(word),
+                });
+            }
+            return;
+        }
         if what == "tab" {
             // A link opens as it would from a click with Ctrl held; a picture
             // or PDF with no page behind it is shown by itself.
@@ -3473,9 +3498,14 @@ impl PageState {
         if response.secondary_clicked() {
             let at = response.interact_pointer_pos();
             let link = at.and_then(under).cloned();
-            if let (Some(at), Some(link)) = (at, link) {
-                let file = self.file_of(env, &link);
-                self.offer(env, at, file, Some(link));
+            if let Some(at) = at {
+                // A press held on a touch screen also works on the word under the finger.
+                self.text_pick = theme::touch().then(|| {
+                    let spot = galley.cursor_from_pos(at.to_vec2() - origin.to_vec2());
+                    (word_at(&text, spot.index.0), text.to_string())
+                });
+                let file = link.as_ref().and_then(|l| self.file_of(env, l));
+                self.offer(env, at, file, link);
             }
         }
         if let Some(link) = clicked {
@@ -3526,6 +3556,31 @@ impl PageState {
 }
 
 // ---- Helpers that need no page state ----
+
+/// The word around the character at `index` of `text`: letters, digits and the hyphens
+/// and apostrophes inside a word. Empty when the finger was between words.
+fn word_at(text: &str, index: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let part = |c: char| c.is_alphanumeric() || matches!(c, '-' | '_' | '\'' | '’');
+    // A press on the space just after a word means that word.
+    let at = if chars.get(index).is_some_and(|&c| part(c)) {
+        index
+    } else if index > 0 && chars.get(index - 1).is_some_and(|&c| part(c)) {
+        index - 1
+    } else {
+        return String::new();
+    };
+    let mut from = at;
+    while from > 0 && part(chars[from - 1]) {
+        from -= 1;
+    }
+    let mut to = at;
+    while to < chars.len() && part(chars[to]) {
+        to += 1;
+    }
+    let word: String = chars[from..to].iter().collect();
+    word.trim_matches(['-', '_', '\'', '’']).to_string()
+}
 
 /// How a paragraph is set: type size, bold, centred.
 #[derive(Clone, Copy)]
@@ -3838,4 +3893,28 @@ fn callout_numbers(figure: &doc::Figure) -> Vec<String> {
     let mut all = figure.callouts.clone();
     all.extend(figure.rows.iter().map(|r| r.0.clone()));
     all
+}
+
+#[cfg(test)]
+mod word_tests {
+    use super::word_at;
+
+    #[test]
+    fn the_word_under_a_finger_is_found() {
+        let text = "Remove the cut-out (see Step 3).";
+        assert_eq!(word_at(text, 2), "Remove");
+        // The end of a word and the space after it both mean that word.
+        assert_eq!(word_at(text, 5), "Remove");
+        assert_eq!(word_at(text, 6), "Remove");
+        // Hyphens join, brackets and full stops do not.
+        assert_eq!(word_at(text, 13), "cut-out");
+        assert_eq!(word_at(text, 19), "");
+        assert_eq!(word_at(text, 21), "see");
+        assert_eq!(word_at(text, 29), "3");
+        // Between two spaces there is no word.
+        assert_eq!(word_at("a  b", 2), "");
+        assert_eq!(word_at("", 0), "");
+        assert_eq!(word_at("x", 1), "x");
+        assert_eq!(word_at("x", 9), "");
+    }
 }

@@ -403,8 +403,13 @@ come later.
   drawing, drag with one finger to move it and pinch to zoom (double-tap puts it
   back); the "drag a box to zoom" mode of the Desktop interface is not used
   here. On a page, drag with one finger to scroll and pinch to change the text
-  size. Dragging does not select text; Android's own word-selection handles are
-  not available in NexTM yet.
+  size. Dragging never lights up text. To copy words, press and hold on them:
+  the menu that opens works on the word under your finger (**Copy "word"**,
+  **Copy this paragraph**, **Select text…**, **Search the manual for "word"**)
+  and, on a link or a picture, keeps the choices it always had. **Select text…**
+  shows the paragraph in a box where you drag across the words you want and
+  press **Copy selection**. Android's own word-selection handles are not
+  available in NexTM yet.
 
 ### The Touch interface
 
@@ -415,6 +420,12 @@ a finger wide, and the page has the whole width of the screen.
   title of the page and its work package number. At the right are the **Search**
   field, which opens the search in the drawer, and the **Tabs** button, which
   shows how many tabs are open.
+* **Notes on the page.** A yellow tab sits at the right edge of the page (at the
+  bottom on a tall screen) and shows how many notes the page has, or **+** when it
+  has none. Tap it, or drag it across the page, to pull out the drawer of this
+  page's notes: tap a note to edit it, **Add note** makes a new one. Tap the
+  dimmed page, press the close button or press Back to put the drawer away. The
+  notes of the whole manual are still under **Notes** in the main drawer.
 * **Table of contents.** A heading too long for the drawer ends in "…". Drag it
   sideways with a finger to slide the text and read the rest; dragging up or
   down still scrolls the list, a tap opens the page and a press-and-hold gives

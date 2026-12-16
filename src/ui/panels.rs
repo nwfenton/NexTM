@@ -142,6 +142,13 @@ impl SearchState {
         self.shown = 60;
     }
 
+    /// Search the whole open manual for these words, as if they had been typed.
+    pub fn look_for(&mut self, words: String) {
+        self.text = words;
+        self.scope = Scope::Manual;
+        self.invalidate();
+    }
+
     /// A filter or the data changed: search again now.
     pub fn invalidate(&mut self) {
         self.dirty = true;
@@ -1181,6 +1188,74 @@ fn notes(app: &mut App, ui: &mut Ui) {
         app.notes.selected = Some(i);
         app.open_note(&ctx, i);
     }
+}
+
+/// What the touch layout's notes drawer holds: the page's notes as cards to tap, and an Add
+/// note button. True when its close button was tapped.
+pub fn touch_page_notes(app: &mut App, ui: &mut Ui) -> bool {
+    let full = ui.max_rect();
+    let paper = Color32::from_rgb(244, 229, 130);
+    ui.painter().rect_filled(full, 0, theme::MIST);
+    ui.painter().text(
+        pos2(full.min.x + 16.0, full.min.y + 28.0),
+        Align2::LEFT_CENTER,
+        "Notes on this page",
+        theme::ui_bold(18.0),
+        theme::INK,
+    );
+    // The close button, a finger wide.
+    let close = Rect::from_center_size(pos2(full.max.x - 30.0, full.min.y + 28.0), vec2(48.0, 48.0));
+    let resp = ui.interact(close, ui.scope_id().with("touch-notes-close"), Sense::click());
+    theme::named(&resp, egui::accesskit::Role::Button, "Close the notes");
+    theme::paint_icon(ui.painter(), Icon::Close, Rect::from_center_size(close.center(), vec2(20.0, 20.0)), theme::INK);
+    let closed = resp.clicked();
+    let list = app.notes_on_page();
+    let mut edit = None;
+    let body = Rect::from_min_max(pos2(full.min.x + 10.0, full.min.y + 64.0), pos2(full.max.x - 10.0, full.max.y - 70.0));
+    ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
+        ui.visuals_mut().override_text_color = Some(theme::INK);
+        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            if list.is_empty() {
+                ui.add_space(8.0);
+                ui.label("No notes on this page yet. Tap Add note to make one.");
+            }
+            for &i in &list {
+                let n = &app.store.notes[i];
+                let shown = egui::Frame::new()
+                    .fill(paper)
+                    .stroke(Stroke::new(1.0, Color32::from_rgb(200, 180, 80)))
+                    .corner_radius(8)
+                    .inner_margin(12)
+                    .show(ui, |ui| {
+                        ui.set_width(body.width() - 26.0);
+                        ui.set_min_height(36.0);
+                        ui.label(egui::RichText::new(&n.text).font(theme::ui_font(16.0)));
+                    })
+                    .response;
+                let card = shown.interact(Sense::click());
+                theme::named(&card, egui::accesskit::Role::Button, &format!("Edit note: {}", n.text));
+                if card.clicked() {
+                    edit = Some(i);
+                }
+                ui.label(egui::RichText::new(&n.author).small().color(Color32::DARK_GRAY));
+                ui.add_space(8.0);
+            }
+        });
+    });
+    // Adding a note sits at the bottom, where a thumb reaches it.
+    let add = Rect::from_min_size(pos2(full.min.x + 10.0, full.max.y - 60.0), vec2(full.width() - 20.0, 48.0));
+    let resp = ui.interact(add, ui.scope_id().with("touch-notes-add"), Sense::click());
+    ui.painter().rect_filled(add, 8, if resp.is_pointer_button_down_on() { theme::NIGHT } else { theme::SERVICE });
+    ui.painter().text(add.center(), Align2::CENTER_CENTER, "Add note", theme::ui_bold(17.0), Color32::WHITE);
+    theme::named(&resp, egui::accesskit::Role::Button, "Add note");
+    if resp.clicked() {
+        app.dialog = Dialog::new_note(app);
+    }
+    if let Some(i) = edit {
+        app.notes.selected = Some(i);
+        app.dialog = Dialog::edit_note(app, i);
+    }
+    closed
 }
 
 /// The yellow notes beside the page they belong to.

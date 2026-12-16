@@ -852,6 +852,43 @@ fn task_heading(name: &str) -> String {
     name.replace(['.', '_', '-'], " ").to_uppercase()
 }
 
+/// The words a reference to this element of the same page reads as when the author gave
+/// none: its heading (the id may sit on the `title` itself), "Item 7" for an item number,
+/// the heading a task is given, or else its first few words (or "this section" when it
+/// holds no words at all).
+fn words_for(e: &Elem) -> String {
+    let squeeze = |t: String| t.split_whitespace().collect::<Vec<_>>().join(" ");
+    if e.name == "title" {
+        return squeeze(e.text());
+    }
+    if let Some(t) = e.child("title") {
+        return squeeze(t.text());
+    }
+    match e.name.as_str() {
+        "itemno" => {
+            let n = squeeze(e.text());
+            return if n.is_empty() { n } else { format!("Item {n}") };
+        }
+        "followon.maintsk" => return "FOLLOW-ON MAINTENANCE".into(),
+        // A task is headed by its element's name, as on the page itself.
+        _ if e.child("proc").is_some() => return task_heading(&e.name),
+        _ => {}
+    }
+    let all = squeeze(e.text());
+    if all.is_empty() {
+        // Nothing to quote: say what it is, so that a link that works never reads as broken.
+        return if e.name.starts_with("test") { "this test".into() } else { "this section".into() };
+    }
+    let mut words = all.split(' ').take(8).collect::<Vec<_>>().join(" ");
+    if words.chars().count() > 48 {
+        words = words.chars().take(48).collect::<String>().trim_end().to_string();
+    }
+    if words.len() < all.len() {
+        words.push('…');
+    }
+    words
+}
+
 fn level_label(level: usize, n: u32) -> String {
     let letter = |n: u32| {
         let c = (b'a' + ((n.max(1) - 1) % 26) as u8) as char;
@@ -1035,7 +1072,7 @@ impl<'a> Builder<'a> {
         let kind = match (kind, info.map(|i| i.kind)) {
             ("xrefid" | "ftnrefid", Some(IdKind::Figure)) => "figid",
             ("xrefid" | "ftnrefid", Some(IdKind::Table)) => "tableid",
-            ("xrefid" | "ftnrefid", Some(IdKind::Step)) => "stepstart",
+            ("xrefid" | "ftnrefid" | "taskid", Some(IdKind::Step)) => "stepstart",
             ("xrefid" | "ftnrefid", Some(IdKind::Item)) => "itemid",
             _ => kind,
         };
@@ -1071,11 +1108,8 @@ impl<'a> Builder<'a> {
         let unnumbered = doc.is_some_and(|d| {
             refs.labels.get(d as usize).is_some_and(|l| l.is_empty())
         });
-        // A part of this page goes by its own heading.
-        let own_title = here
-            .and_then(|t| t.child("title"))
-            .map(|t| t.text())
-            .unwrap_or_default();
+        // A part of this page goes by its own heading, or by what it is.
+        let own_title = here.map(words_for).unwrap_or_default();
         let text = match doc {
             _ if listed => what,
             // A table or drawing kept as a page of its own goes by its title.

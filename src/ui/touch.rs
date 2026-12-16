@@ -100,6 +100,8 @@ pub struct TouchState {
     pinch: f32,
     /// Whether a menu was open last frame (to tick when a long press opens one).
     popup_open: bool,
+    /// The page's notes drawer, pulled out from the edge of the page.
+    pub notes_open: bool,
     /// The app's icon, for the start page.
     icon: Option<TextureHandle>,
 }
@@ -123,6 +125,7 @@ impl Default for TouchState {
             keyboard: 0.0,
             pinch: 1.0,
             popup_open: false,
+            notes_open: false,
             icon: None,
         }
     }
@@ -132,6 +135,7 @@ impl TouchState {
     /// Puts away everything that floats over the page.
     pub fn close_all(&mut self) {
         self.drawer = None;
+        self.notes_open = false;
         self.sheet = false;
         self.tabs = false;
         self.settings = false;
@@ -325,8 +329,122 @@ pub fn frame(app: &mut App, root: &mut Ui) {
     if matches!(screen, Screen::Reading | Screen::Home | Screen::Library) {
         note_picture_wanted(app, &ctx);
     }
+    notes_tray(app, &ctx, screen);
     drawer(app, &ctx);
     sheet(app, &ctx);
+}
+
+/// How wide the strip at the page's right edge is, where the notes tab sits.
+pub const NOTES_EDGE: f32 = 30.0;
+
+/// The page's notes: a yellow tab at the edge of the page with the number of notes, which a
+/// tap or a drag across the page pulls out as a drawer (from the right on a wide screen,
+/// from the bottom on a tall one). Tap the dimmed page, drag the drawer back, or press Back
+/// to put it away.
+fn notes_tray(app: &mut App, ctx: &egui::Context, screen: Screen) {
+    if screen != Screen::Reading || app.touch.drawer.is_some() || app.touch.sheet {
+        app.touch.notes_open = false;
+        return;
+    }
+    // Only a page of a manual has notes; other views just leave the tray as it was.
+    if !matches!(app.tabs[app.active].view, View::Page(_)) {
+        return;
+    }
+    let area = app.touch.page_area;
+    let count = app.notes_on_page().len();
+    let bottom = area.width() < area.height();
+    let t = ctx.animate_bool_with_time(Id::unique("touch-notes"), app.touch.notes_open, 0.16);
+    let depth = if bottom { (area.height() * 0.5).clamp(240.0, 460.0) } else { (area.width() * 0.34).clamp(320.0, 400.0) };
+    let slide = depth * t;
+    let paper = Color32::from_rgb(244, 229, 130);
+    let edge = Color32::from_rgb(168, 148, 48);
+    let screen_rect = ctx.content_rect();
+    let mut open = app.touch.notes_open;
+    egui::Area::new(Id::unique("touch-notes-area"))
+        .order(Order::Foreground)
+        .fixed_pos(screen_rect.min)
+        .constrain(false)
+        .show(ctx, |ui| {
+            ui.set_clip_rect(screen_rect);
+            // The strip the tab stands in, kept clear of the text on a wide screen.
+            if !bottom {
+                let strip = Rect::from_min_max(pos2(area.max.x - NOTES_EDGE, area.min.y), area.max);
+                ui.painter().rect_filled(strip, 0, theme::MIST);
+                ui.painter().line_segment([strip.left_top(), strip.left_bottom()], Stroke::new(1.0, theme::SILVER));
+            }
+            if t > 0.0 {
+                let dim = Color32::from_black_alpha((70.0 * t) as u8);
+                ui.painter().rect_filled(area, 0, dim);
+                let outside = ui.interact(area, Id::unique("touch-notes-dim"), Sense::click());
+                if outside.clicked() {
+                    open = false;
+                }
+                let drawer = if bottom {
+                    Rect::from_min_max(pos2(area.min.x, area.max.y - slide), area.max)
+                } else {
+                    Rect::from_min_max(pos2(area.max.x - slide, area.min.y), area.max)
+                };
+                ui.interact(drawer, Id::unique("touch-notes-body"), Sense::click_and_drag());
+                // While it is still sliding out there is not room to draw the notes in.
+                if slide > 200.0 {
+                    ui.scope_builder(UiBuilder::new().max_rect(drawer).id_salt("touch-notes-drawer"), |ui| {
+                        ui.set_clip_rect(drawer.intersect(screen_rect));
+                        if panels::touch_page_notes(app, ui) {
+                            open = false;
+                        }
+                    });
+                } else {
+                    ui.painter().rect_filled(drawer, 0, theme::MIST);
+                }
+            }
+            // The tab rides on the drawer's edge.
+            let tab = if bottom {
+                let x = area.center().x;
+                Rect::from_min_max(pos2(x - 70.0, area.max.y - slide - 34.0), pos2(x + 70.0, area.max.y - slide))
+            } else {
+                let y = area.min.y + (area.height() * 0.3).min(220.0);
+                Rect::from_min_max(pos2(area.max.x - slide - NOTES_EDGE, y - 60.0), pos2(area.max.x - slide, y + 60.0))
+            };
+            let hit = tab.expand2(if bottom { vec2(0.0, 8.0) } else { vec2(8.0, 0.0) });
+            let resp = ui.interact(hit, Id::unique("touch-notes-tab"), Sense::click_and_drag());
+            let name = if open {
+                "Hide the notes".to_string()
+            } else {
+                format!("Show the notes of this page ({count} note{})", if count == 1 { "" } else { "s" })
+            };
+            theme::named(&resp, egui::accesskit::Role::Button, &name);
+            let round = if bottom {
+                egui::CornerRadius { nw: 16, ne: 16, sw: 0, se: 0 }
+            } else {
+                egui::CornerRadius { nw: 16, sw: 16, ne: 0, se: 0 }
+            };
+            let fill = if resp.is_pointer_button_down_on() { Color32::from_rgb(252, 240, 160) } else { paper };
+            ui.painter().rect(tab, round, fill, Stroke::new(1.0, edge), StrokeKind::Inside);
+            let label = if count == 0 { "+".to_string() } else { count.to_string() };
+            let arrow = match (bottom, open) {
+                (false, false) => "‹",
+                (false, true) => "›",
+                (true, false) => "˄",
+                (true, true) => "˅",
+            };
+            let (a, b) = if bottom { (vec2(-18.0, 0.0), vec2(14.0, 0.0)) } else { (vec2(0.0, -16.0), vec2(0.0, 16.0)) };
+            ui.painter().text(tab.center() + a, Align2::CENTER_CENTER, arrow, theme::ui_bold(26.0), Color32::BLACK);
+            ui.painter().text(tab.center() + b, Align2::CENTER_CENTER, label, theme::ui_bold(19.0), Color32::BLACK);
+            // A tap toggles it; a drag across the page pulls it out, and back pushes it in.
+            let pull = resp.drag_delta();
+            let along = if bottom { pull.y } else { pull.x };
+            if resp.clicked() {
+                open = !open;
+            } else if along < -4.0 {
+                open = true;
+            } else if along > 4.0 {
+                open = false;
+            }
+        });
+    app.touch.notes_open = open;
+    if t > 0.0 && t < 1.0 {
+        ctx.request_repaint();
+    }
 }
 
 /// Two fingers on the text of a page change the page text size one step at a
@@ -1579,7 +1697,9 @@ fn settings(app: &mut App, ui: &mut Ui) {
 /// then the find bar, a full-screen drawing, the drawing beside the text, and
 /// last a page back in this tab. True if it did anything.
 pub fn back(app: &mut App, ctx: &egui::Context) -> bool {
-    if app.touch.sheet {
+    if app.touch.notes_open {
+        app.touch.notes_open = false;
+    } else if app.touch.sheet {
         app.touch.sheet = false;
     } else if app.touch.drawer.is_some() {
         open_section(app, None);

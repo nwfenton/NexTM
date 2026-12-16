@@ -252,7 +252,7 @@ window is drawn at 0.8 to match them (not on Android).
 
 | Rule | Where it comes from |
 |---|---|
-| A reference reads as its `callout` words when it has them, otherwise as words made from its target; `pretext` and `posttext` go either side, and "Figure Figure", "Table Table", "Step Step" lose the repeat. Nothing to show reads "[Unresolved Link]" | IADS.Legacy.Documents `Document::CreateAnchor`, RVA 0xC524 (50468), 0x060000f4 |
+| A reference reads as its `callout` words when it has them, otherwise as words made from its target; `pretext` and `posttext` go either side, and "Figure Figure", "Table Table", "Step Step" lose the repeat. Nothing to show reads "[Unresolved Link]". For a target on the same page that has no number, the words are its heading (the id may sit on the `title` itself), "Item n" for an item number, "step n" for a step, a task's heading, else its first eight words (an estimate: the original's wording for these is not known); only an id found nowhere keeps "[Unresolved Link]" and leads nowhere | IADS.Legacy.Documents `Document::CreateAnchor`, RVA 0xC524 (50468), 0x060000f4 |
 | `xrefid` points at any element; the target says whether it is a figure, table, step or item | Read from the manuals' own markup |
 | A `<link>` to a file in the package takes its words from the `<title>` inside it; a PDF opens in the drawing panel with its package path above it and a way to open it outside | reference/picture-15 to 17 |
 

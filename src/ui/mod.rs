@@ -163,6 +163,12 @@ pub enum Action {
     ToggleStacked,
     /// Drawing and text change places.
     ToggleSwapped,
+    /// Put this text on the clipboard.
+    Copy(String),
+    /// Search the open manual for this word.
+    SearchFor(String),
+    /// Show this text in a box where part of it can be chosen and copied.
+    SelectText(String),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -375,6 +381,7 @@ impl App {
             Some("settings") => app.touch.settings = true,
             Some("sheet") => app.touch.sheet = true,
             Some("help") => app.touch.drawer = Some(touch::Section::Help),
+            Some("notes-tray") => app.touch.notes_open = true,
             _ => {}
         }
         match options.panel.as_deref() {
@@ -770,6 +777,15 @@ impl App {
                 self.store.figures_swapped = !self.store.figures_swapped;
                 self.dirty = true;
             }
+            Action::Copy(text) => {
+                ctx.copy_text(text);
+                self.message("Copied.");
+            }
+            Action::SearchFor(word) => {
+                self.search.look_for(word);
+                self.open_search();
+            }
+            Action::SelectText(text) => self.dialog = Some(Dialog::SelectText { text }),
         }
     }
 
@@ -1600,9 +1616,13 @@ impl App {
         };
 
         let mut actions = Vec::new();
-        // The touch layout lists a page's notes in the drawer, not in a tray.
+        // The touch layout has its own tab and drawer for a page's notes; on a wide screen a
+        // strip at the edge keeps the tab off the text.
         let notes = if touch { 0 } else { self.notes_on_page().len() };
-        let note_width = if notes == 0 {
+        let note_width = if touch {
+            let wide = body.width() >= body.height();
+            if wide && matches!(self.tab().view, View::Page(_)) { touch::NOTES_EDGE } else { 0.0 }
+        } else if notes == 0 {
             0.0
         } else if self.store.notes_tray_closed {
             TRAY_EDGE
@@ -1682,7 +1702,7 @@ impl App {
                         egui::Frame::new().inner_margin(14).show(ui, |ui| {
                             ui.add(
                                 egui::Label::new(egui::RichText::new(text.as_str()).monospace())
-                                    .selectable(true),
+                                    .selectable(!theme::touch()),
                             );
                         });
                         keys::scroll(ui, keys::Pane::Text);
@@ -1694,7 +1714,7 @@ impl App {
                 }
             }
         });
-        if note_width > 0.0 {
+        if note_width > 0.0 && !touch {
             let side = Rect::from_min_max(pos2(main.max.x, body.min.y), body.max);
             if self.store.notes_tray_closed {
                 ui.scope_builder(UiBuilder::new().max_rect(side), |ui| {
@@ -2011,6 +2031,9 @@ impl eframe::App for App {
         // The touch layout draws its own bars, drawer and page.
         theme::set_touch(self.is_touch());
         let touch_layout = self.is_touch();
+        // A finger drags to scroll, so words are never lit by a touch on them anywhere;
+        // holding a press on the page text opens the menu to copy them instead.
+        ctx.global_style_mut(|s| s.interaction.selectable_labels = !touch_layout);
         if touch_layout {
             touch::frame(self, root);
         }

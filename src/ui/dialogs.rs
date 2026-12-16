@@ -44,6 +44,8 @@ pub enum Dialog {
     About,
     /// The MIT License, who holds the rights, and what the name and icon are.
     License,
+    /// A paragraph of the page, to choose part of and copy.
+    SelectText { text: String },
     ReleaseNotes,
     /// Something to tell the person, until they press OK.
     Notice { title: String, text: String },
@@ -803,6 +805,39 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 }
             });
         }
+        Dialog::SelectText { text } => {
+            ui.set_width(width(560.0));
+            ui.heading("Select text");
+            ui.add_space(6.0);
+            ui.label("Drag across the words you want, then press Copy selection. Copy all takes the whole paragraph.");
+            ui.add_space(6.0);
+            egui::ScrollArea::vertical().max_height(screen.y * 0.4).show(ui, |ui| {
+                // A box that cannot be typed in, but whose words can be chosen.
+                let mut shown: &str = text.as_str();
+                let out = egui::TextEdit::multiline(&mut shown)
+                    .desired_width(f32::INFINITY)
+                    .desired_rows(4)
+                    .show(ui);
+                let chosen = out.cursor_range.and_then(|r| {
+                    let (a, b) = (r.primary.index.0.min(r.secondary.index.0), r.primary.index.0.max(r.secondary.index.0));
+                    (a != b).then(|| text.chars().skip(a).take(b - a).collect::<String>())
+                });
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if ui.add_enabled(chosen.is_some(), egui::Button::new("Copy selection")).clicked() {
+                        if let Some(c) = chosen {
+                            ui.ctx().copy_text(c);
+                        }
+                    }
+                    if ui.button("Copy all").clicked() {
+                        ui.ctx().copy_text(text.clone());
+                    }
+                    if ui.button("Close").clicked() {
+                        keep = false;
+                    }
+                });
+            });
+        }
         Dialog::License => {
             ui.set_width(width(560.0));
             ui.heading("License");
@@ -835,6 +870,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         "Find on page along the bottom, above the keyboard.",
                         "Android is held sideways for now.",
                         "NexTM is released under the MIT License. See Help, License and About for who holds the rights and what the name and icon are.",
+                        "References that showed \"[Unresolved Link]\" but worked when tapped now read as the heading, step, item or task they lead to.",
+                        "Touch: holding a finger on page text opens a menu that works on the word under it (copy it, copy the paragraph, select text, search for it) as well as the usual choices. Words are no longer lit by a touch.",
+                        "Touch: a yellow tab at the edge of the page pulls out a drawer with the page's notes and an Add note button.",
                         "In the contents list on a touch screen, drag a long heading sideways to read the rest of it.",
                         "Lists show a shade under the finger, and holding a press to open a menu gives a short tick.",
                         "Symbols that manuals write as names, such as an asterisk, percent sign, triangle bullets and block marks, now draw correctly, as does text that was escaped twice.",

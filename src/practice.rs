@@ -160,6 +160,55 @@ mod tests {
     }
 
     #[test]
+    fn a_reference_to_a_heading_on_the_same_page_reads_the_heading() {
+        use crate::doc::{Block, Link};
+        // The id may sit on the heading itself or on the part that holds the heading.
+        let page = r#"<descwp><title>Intro</title>
+<para>See <xref taskid="a1"/>, <xref xrefid="a2"/>, <xref xrefid="a3"/>, <xref itemid="a4"/>, <xref taskid="a5"/>, <xref taskid="a6"/>, <xref taskid="a7"/> and <xref xrefid="nowhere"/>.</para>
+<eqpdesc><title id="a1">GDU TYPICAL SCREEN</title><para>x</para></eqpdesc>
+<eqpdesc><title id="a2">Software</title></eqpdesc>
+<eqpdesc id="a3"><title>Display</title></eqpdesc>
+<table><itemno id="a4"> 7</itemno></table>
+<remove id="a5"><proc><step1><para>Go.</para></step1></proc></remove>
+<specpara id="a6">Press the reload key twice and wait for the screen to change.</specpara><testwithstate id="a7"/></descwp>"#;
+        let files = [FILES[0], FILES[1], ("wp/general.xml", page)];
+        let dir = std::env::temp_dir().join(format!("tm-xref-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("xref.iads");
+        std::fs::write(&file, package(&files).unwrap()).unwrap();
+        let manual = Manual::open(&file, &dir, &Progress::default()).unwrap();
+        let doc = manual.index.docs.iter().position(|d| d.path.ends_with("general.xml")).unwrap();
+        let built = manual.page(doc as u32, None);
+        let runs: Vec<(String, Option<Link>)> = built
+            .blocks
+            .iter()
+            .filter_map(|b| match b {
+                Block::Para { runs, .. } => Some(runs.iter().map(|r| (r.text.clone(), r.link.clone()))),
+                _ => None,
+            })
+            .flatten()
+            .filter(|r| r.1.is_some() || r.0.contains("Unresolved"))
+            .collect();
+        let words: Vec<&str> = runs.iter().map(|r| r.0.as_str()).collect();
+        assert_eq!(
+            &words[..7],
+            [
+                "GDU TYPICAL SCREEN",
+                "Software",
+                "Display",
+                "Item 7",
+                "REMOVE",
+                "Press the reload key twice and wait for…",
+                "this test"
+            ]
+        );
+        assert!(words[7].contains("[Unresolved Link]"), "{words:?}");
+        assert!(matches!(&runs[0].1, Some(Link::Anchor(a)) if a == "a1"));
+        assert!(runs[7].1.is_none(), "an id nobody has leads nowhere");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn each_hazard_picture_stays_with_its_own_warning() {
         use crate::doc::Block;
         let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>"#;
