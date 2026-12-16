@@ -384,6 +384,7 @@ impl App {
             Some("sheet") => app.touch.sheet = true,
             Some("help") => app.touch.drawer = Some(touch::Section::Help),
             Some("notes-tray") => app.touch.notes_open = true,
+            Some("release-notes") => app.dialog = Some(Dialog::ReleaseNotes),
             _ => {}
         }
         match options.panel.as_deref() {

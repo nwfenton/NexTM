@@ -14,6 +14,7 @@ use crate::{media, package};
 use crate::store::{Note, PrintOptions, APP_SIZES, PAPER_SIZES, SIZE_NAMES, TEXT_SIZES};
 
 use super::keys::{self, Pane};
+use super::theme;
 use super::App;
 
 /// The dialog boxes. Only one is open at a time; `show` draws it and acts on the buttons.
@@ -857,10 +858,19 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             ui.set_width(width(520.0));
             ui.heading("Release Notes");
             ui.add_space(6.0);
+            // The list keeps growing with every version: it scrolls inside the box, and the
+            // Close button stays in view below it.
+            egui::ScrollArea::vertical()
+                .max_height((screen.y * 0.6).max(160.0))
+                .scroll_source(theme::scroll_source())
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
             for (version, changes) in [
                 (
                     "1.2.3",
                     &[
+                        "Release Notes now scrolls inside its box, so a long list no longer runs off the page.",
+                        "The contents panel's Previous, Next and Collapse all buttons are smaller and fit one line.",
                         "The Touch interface can now be chosen on every version, not only Android: View → Interface, or User Settings. A computer still starts on Desktop.",
                         "Touch: a finger dragged over the page now scrolls it wherever it lands. Before, a drag that began on a line of text did nothing, and the first drag after starting did nothing anywhere.",
                     ][..],
@@ -928,6 +938,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 }
                 ui.add_space(6.0);
             }
+                    keys::scroll(ui, Pane::Dialog);
+                });
+            ui.add_space(6.0);
             if ui.button("Close").clicked() {
                 keep = false;
             }
