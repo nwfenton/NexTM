@@ -195,6 +195,11 @@ something the code no longer does is worse than none.
   `linux-v…`. The first tag of all is `v1.0.0`.
 * Build output, the Android file and signing keys are never committed; the files
   are attached to the GitHub releases instead.
+* GitHub's **immutable releases** setting is on for the repository: once a release
+  is published its files cannot be added or changed, and a tag name that a release
+  has used can never be used again. So make each release as a **draft**, attach
+  every file, check it, and only then publish. (1.3.1 is tagged `…-v1.3.1-r2`
+  because its first, empty releases burned the plain names.)
 
 ## 6. Untrusted input and its limits
 
