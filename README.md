@@ -79,12 +79,10 @@ Releases are on the **[Releases page](https://github.com/nwfenton/NexTM/releases
 | System | What to download |
 |---|---|
 | Windows | `NexTM-windows-x64.zip`. Unzip it and run `NexTM.exe`. |
-| Linux (x86-64) | `NexTM-1.1.0-linux-x86_64.tar.gz`, with its `.sha256` checksum file. The install steps are in the release notes. |
+| Linux (x86-64) | `NexTM-1.3.1-linux-x86_64.tar.gz`, with its `.sha256` checksum file. The install steps are in the release notes. |
 | Android | `NexTM-android-arm64.apk`. Open it on the device to install (allow installs from the app you open it with; see section 13 of the [User Manual](docs/USER_MANUAL.md)). |
 
-The Windows and Android downloads are the newest version (1.3.1). The Linux
-package is still 1.1.0; the Linux build of the current code has not been
-repackaged yet.
+All three downloads are the newest version (1.3.1).
 
 ### Build from source
 
@@ -103,7 +101,7 @@ Building for Linux and Android is in the [development guide](docs/DEVELOPMENT.md
 |---|---|
 | Windows | Built and tested; the current version is 1.3.1. |
 | Android | Builds and is signed. The owner has tested it thoroughly on a Hotwav TAB R9 Pro tablet, with excellent results. Made for tablets first, phones second; phones are not yet tested. |
-| Linux | Version 1.1.0 download available for x86-64 Linux. Builds, passes all tests and runs. Little hands-on use so far. |
+| Linux | Version 1.3.1 download available for x86-64 Linux. Builds, passes all tests and runs. Little hands-on use so far. |
 
 ## Quick start
 
@@ -164,7 +162,7 @@ This is version **1.3.1**. Known limits:
 
 * Android has been tested thoroughly on one tablet (Hotwav TAB R9 Pro, held sideways)
   but not on other devices or phones; portrait comes later. Linux builds, passes its
-  tests and starts (checked on version 1.1.0), but has had little hands-on use.
+  tests and starts (checked on version 1.3.1), but has had little hands-on use.
 * NexTM does not run automated diagnostics (they need test equipment on the
   vehicle) or open the original reader's author tools.
 * How it behaves against the running original has not been measured. It was
