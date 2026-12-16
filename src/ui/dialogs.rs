@@ -862,6 +862,13 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             ui.add_space(6.0);
             for (version, changes) in [
                 (
+                    "1.2.1",
+                    &[
+                        "Touch: dragging a finger over page text no longer selects it.",
+                        "Touch: the hold menu also offers Find the word on this page and Add a note to this page, beside the copy and search choices and the choices a link or picture always had.",
+                    ][..],
+                ),
+                (
                     "1.2",
                     &[
                         "Touch: holding a finger on page text opens a menu that works on the word under it (copy it, copy the paragraph, select text, search for it) as well as the usual choices. Words are no longer lit by a touch.",

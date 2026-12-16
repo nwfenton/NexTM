@@ -169,6 +169,8 @@ pub enum Action {
     SearchFor(String),
     /// Show this text in a box where part of it can be chosen and copied.
     SelectText(String),
+    /// Start a note on the page on screen.
+    NewNote,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -786,6 +788,7 @@ impl App {
                 self.open_search();
             }
             Action::SelectText(text) => self.dialog = Some(Dialog::SelectText { text }),
+            Action::NewNote => self.dialog = Dialog::new_note(self),
         }
     }
 

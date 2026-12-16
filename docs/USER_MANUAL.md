@@ -406,7 +406,9 @@ come later.
   size. Dragging never lights up text. To copy words, press and hold on them:
   the menu that opens works on the word under your finger (**Copy "word"**,
   **Copy this paragraph**, **Select text…**, **Search the manual for "word"**)
-  and, on a link or a picture, keeps the choices it always had. **Select text…**
+  and, on a link or a picture, keeps the choices it always had (side pane, pop-out
+  window, new tab, properties); it also offers **Find "word" on this page** and
+  **Add a note to this page…**. **Select text…**
   shows the paragraph in a box where you drag across the words you want and
   press **Copy selection**. Android's own word-selection handles are not
   available in NexTM yet.

@@ -796,8 +796,10 @@ impl PageState {
             choices.push(("Copy this paragraph".to_string(), "copy-paragraph".to_string()));
             choices.push(("Select text…".to_string(), "select".to_string()));
             if !word.is_empty() {
+                choices.push((format!("Find “{word}” on this page"), "find".to_string()));
                 choices.push((format!("Search the manual for “{word}”"), "search".to_string()));
             }
+            choices.push(("Add a note to this page…".to_string(), "note".to_string()));
         }
         if choices.is_empty() {
             return;
@@ -822,14 +824,16 @@ impl PageState {
     /// Do what was asked: "pane", "window", "tab" or "props".
     fn act_on(&mut self, env: &Env, offer: &Offer, what: &str, actions: &mut Vec<Action>) {
         let manual = env.path.to_path_buf();
-        if matches!(what, "copy-word" | "copy-paragraph" | "select" | "search") {
+        if matches!(what, "copy-word" | "copy-paragraph" | "select" | "find" | "search" | "note") {
             if let Some((word, paragraph)) = self.text_pick.take() {
-                actions.push(match what {
-                    "copy-word" => Action::Copy(word),
-                    "copy-paragraph" => Action::Copy(paragraph),
-                    "select" => Action::SelectText(paragraph),
-                    _ => Action::SearchFor(word),
-                });
+                match what {
+                    "copy-word" => actions.push(Action::Copy(word)),
+                    "copy-paragraph" => actions.push(Action::Copy(paragraph)),
+                    "select" => actions.push(Action::SelectText(paragraph)),
+                    "find" => self.find_words(&word),
+                    "note" => actions.push(Action::NewNote),
+                    _ => actions.push(Action::SearchFor(word)),
+                }
             }
             return;
         }
@@ -2641,6 +2645,7 @@ impl PageState {
                         (sheet.secondary_clicked(), entry, sheet.interact_pointer_pos())
                     {
                         if let Some(file) = self.file_ref(env, *e) {
+                            self.text_pick = None;
                             self.offer(env, at, Some(file), None);
                         }
                     }
@@ -2815,6 +2820,7 @@ impl PageState {
             self.hit(env, figure, entry, hit, actions);
         }
         if let (Some(at), Some(file)) = (offered, self.file_ref(env, entry)) {
+            self.text_pick = None;
             self.offer(env, at, Some(file), None);
         }
         if open {
@@ -3455,14 +3461,18 @@ impl PageState {
             .then(|| response.interact_pointer_pos().and_then(under))
             .flatten()
             .cloned();
-        egui::text_selection::LabelSelectionState::label_text_selection(
-            ui,
-            &response,
-            origin,
-            galley.clone(),
-            color,
-            Stroke::NONE,
-        );
+        // A finger drags to scroll, so on a touch screen a touch never selects the words
+        // (holding a press opens the menu to copy them instead).
+        if !theme::touch() {
+            egui::text_selection::LabelSelectionState::label_text_selection(
+                ui,
+                &response,
+                origin,
+                galley.clone(),
+                color,
+                Stroke::NONE,
+            );
+        }
         // After the text selection, which would otherwise put the text cursor
         // back over a link.
         if hovered.is_some() {

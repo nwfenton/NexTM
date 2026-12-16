@@ -1750,7 +1750,27 @@ fn holding_a_finger_on_the_page_text_offers_copy_and_search_for_the_word() {
     assert!(names.contains("Copy this paragraph"), "{names}");
     assert!(names.contains("Select text…") && names.contains("Search the manual for"), "{names}");
     // The same menu keeps what a held link always offered.
-    assert!(names.contains("Open in a new tab") || names.contains("Copy “"), "{names}");
+    for original in ["Open in the side pane", "Open in a new tab", "Properties…"] {
+        assert!(names.contains(original), "the held link lost {original:?}:\n{names}");
+    }
+    assert!(names.contains("Find “") && names.contains("Add a note to this page…"), "{names}");
     rig.click("Copy this paragraph");
     assert_eq!(rig.app.message.as_ref().map(|m| m.0.as_str()), Some("Copied."));
+}
+
+fn text_is_selected(rig: &Rig) -> bool {
+    rig.ctx
+        .plugin::<egui::text_selection::LabelSelectionState>()
+        .lock()
+        .has_selection()
+}
+
+#[test]
+fn dragging_across_page_text_selects_it_on_the_desktop_but_never_on_touch() {
+    for (touch, selected) in [(false, true), (true, false)] {
+        let mut rig = if touch { touch_seal_page("select-touch") } else { at_the_seal_page("select-desktop") };
+        let line = page(&rig).link_spots.first().map(|s| s.0.center()).expect("no link on the page");
+        rig.drag(line - vec2(60.0, 0.0), line + vec2(60.0, 0.0));
+        assert_eq!(text_is_selected(&rig), selected, "touch: {touch}");
+    }
 }
