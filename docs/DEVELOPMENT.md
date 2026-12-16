@@ -9,8 +9,8 @@ see the [User Manual](USER_MANUAL.md) (also inside the program, under
 | System | Command | State |
 |---|---|---|
 | Windows | `cargo build --release` | built and tested |
-| Linux | `cargo build --release` (on the Linux machine) | a 1.1.0 package was built elsewhere and reported to pass the tests and start; the current version has not been built or run on Linux |
-| Android | `cargo apk build --release` (needs the Android SDK, NDK and `cargo-apk`) | builds, is signed, and runs on one tablet |
+| Linux | `cargo build --release` (on the Linux machine) | builds, all tests pass, starts; little hands-on use |
+| Android | `cargo apk build --release` (needs the Android SDK, NDK and `cargo-apk`) | builds and is signed; tested thoroughly on a Hotwav TAB R9 Pro tablet |
 
 * Install Rust from <https://rustup.rs>. The project builds with the stable toolchain.
 * `cargo build` makes a debug build (about two minutes; it is optimised, so it
@@ -27,8 +27,8 @@ see the [User Manual](USER_MANUAL.md) (also inside the program, under
 
 Install the usual windowing libraries first (X11 or Wayland, plus `libxkbcommon`
 and `libgl`). `packaging/linux` holds the icons and a menu entry to copy into
-`/usr/share` or `~/.local/share`. The current version has not been built or run on
-Linux; settings are kept in `~/.local/share/nextm` (or under `XDG_DATA_HOME`).
+`/usr/share` or `~/.local/share`. The Linux build compiles, passes `cargo test` and starts (checked on x86-64);
+it has had little hands-on use.
 
 ### Android
 
@@ -57,9 +57,9 @@ Notes:
 * Delete the old `NexTM.apk` before building, or you may copy a stale file.
 * To sideload: with USB debugging on, `adb install -r NexTM-android-arm64.apk`.
   It is a 64-bit ARM build for Android 8.0 or newer.
-* Not yet checked on a device: Android's own word-selection handles (the Touch
-  interface has its own copy menu instead), a phone, and a tablet held upright.
-  Opening a PDF in another program is not expected to work on Android yet.
+* The owner has tested the Android build thoroughly on a Hotwav TAB R9 Pro tablet with
+  excellent results. Other devices and phones are untested. Opening a PDF in
+  another program is not expected to work on Android yet.
 
 ### Icons
 

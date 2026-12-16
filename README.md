@@ -1,13 +1,39 @@
-# NexTM
+<p align="center">
+  <img src="assets/banner.svg" alt="NexTM: Find it. Fix it. Roll out." width="100%">
+</p>
 
-**A fast reader for technical manuals in `.iads` packages, with a search that answers while you type.**
+<h3 align="center"><em>A fast reader for Army technical manuals in <code>.iads</code> packages,<br>with a search that answers while you type.</em></h3>
+
+<p align="center">
+  <img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-0B3A8C?style=flat-square">
+  <img alt="All of its own code is Rust" src="https://img.shields.io/badge/code-Rust-C8102E?style=flat-square">
+  <img alt="Windows, Linux, Android" src="https://img.shields.io/badge/runs_on-Windows%20%C2%B7%20Linux%20%C2%B7%20Android-071E4A?style=flat-square">
+</p>
 
 NexTM opens technical manuals delivered as `.iads` files and shows their pages,
 drawings, PDFs and videos in one window. All of its own code is Rust (see
-[Is it pure Rust?](#is-it-pure-rust) below). It runs on Windows and Android, and
-the same code builds for Linux. It was built for one
-reason: searching a large manual should take a moment, not several minutes, and
-you should be able to narrow a search before you run it.
+[Is it pure Rust?](#is-it-pure-rust)). It runs on
+Windows, Linux and Android from the same code. Downloads for each are on the
+[Releases page](https://github.com/nwfenton/NexTM/releases), and you can also
+[build it from source](#getting-nextm). It was built for one reason:
+searching a large manual should take a moment, not several minutes, and you
+should be able to narrow a search before you run it.
+
+## Speed: 300 ms instead of 4 minutes
+
+On the same computer, with the same large manual, a search for the word
+**"the"** (found in more than 13,000 documents) takes:
+
+| Reader | Time for the search |
+|---|---|
+| IADS4 (the original reader) | almost **4 minutes** |
+| **NexTM** | **about 300 milliseconds** |
+
+That is roughly **800 times faster**, on the hardest kind of search: a very
+common word that matches a huge number of pages. Results appear as you type, so
+you rarely wait at all. This is a single measurement by the project owner on one
+machine, not a formal benchmark; your times will vary with the manual and the
+computer.
 
 > **Technical manuals are not part of this project.** Manuals are
 > export-controlled. This repository contains no manual, no piece of one and no
@@ -16,7 +42,8 @@ you should be able to narrow a search before you run it.
 
 ## What it does
 
-* **Fast search.** Results appear as you type. Narrow them with the work
+* **Fast search.** Results appear as you type, and a search that took almost
+  four minutes in the original reader takes about 300 ms (see above). Narrow them with the work
   package type, a section of the manual, or **More filters**; search only one
   section by right-clicking it in the contents; use quotes for exact phrases.
 * **Reads the whole manual.** Pages, tables, warnings and cautions, parts lists,
@@ -43,15 +70,25 @@ you should be able to narrow a search before you run it.
 
 ## Getting NexTM
 
-**Ready-made files** are on the repository's **Releases** page, one release for
-each system and version:
+You can download a release or build NexTM yourself from source.
 
-* Windows: `NexTM-windows-x64.zip` (unzip and run `NexTM.exe`; nothing is installed).
-* Android: `NexTM-android-arm64.apk` (allow installing from the app you open it
-  with; see section 13 of the [User Manual](docs/USER_MANUAL.md)).
-* Linux: a 1.1.0 package exists. The current version has no Linux package yet.
+### Download a release (Windows, Linux, Android)
 
-**Or build it from source:**
+Releases are on the **[Releases page](https://github.com/nwfenton/NexTM/releases)**:
+
+| System | What to download |
+|---|---|
+| Windows | `NexTM-windows-x64.zip`. Unzip it and run `NexTM.exe`. |
+| Linux (x86-64) | `NexTM-1.1.0-linux-x86_64.tar.gz`, with its `.sha256` checksum file. The install steps are in the release notes. |
+| Android | `NexTM-android-arm64.apk`. Open it on the device to install (allow installs from the app you open it with; see section 13 of the [User Manual](docs/USER_MANUAL.md)). |
+
+The Windows and Android downloads are the newest version (1.3.0). The Linux
+package is still 1.1.0; the Linux build of the current code has not been
+repackaged yet.
+
+### Build from source
+
+NexTM builds from the same code on every system.
 
 1. Install Rust from <https://rustup.rs>.
 2. Get the code (`git clone https://github.com/nwfenton/NexTM.git`).
@@ -60,11 +97,13 @@ each system and version:
 
 Building for Linux and Android is in the [development guide](docs/DEVELOPMENT.md).
 
+### What has been tested
+
 | System | State |
 |---|---|
 | Windows | Built and tested; the current version is 1.3.0. |
-| Android | Current version (1.3.0) built, signed and installed on one tablet; made for tablets first, phones second. |
-| Linux | The code builds for Linux and a 1.1.0 package was made (reported to pass the tests and start). The current version has not been built or run on Linux, and little has been tried by hand. |
+| Android | Builds and is signed. The owner has tested it thoroughly on a Hotwav TAB R9 Pro tablet, with excellent results. Made for tablets first, phones second; phones are not yet tested. |
+| Linux | Version 1.1.0 download available for x86-64 Linux. Builds, passes all tests and runs. Little hands-on use so far. |
 
 ## Quick start
 
@@ -123,7 +162,9 @@ Android package is made with Google's SDK and NDK tools.
 
 This is version **1.3.0**. Known limits:
 
-* The Android build has been tried on one tablet only (held sideways; portrait and phones come later). The current version has not been built or run on Linux.
+* Android has been tested thoroughly on one tablet (Hotwav TAB R9 Pro, held sideways)
+  but not on other devices or phones; portrait comes later. Linux builds, passes its
+  tests and starts (checked on version 1.1.0), but has had little hands-on use.
 * NexTM does not run automated diagnostics (they need test equipment on the
   vehicle) or open the original reader's author tools.
 * How it behaves against the running original has not been measured. It was

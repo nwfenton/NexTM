@@ -99,8 +99,8 @@ This is the most important rule.
 * Build output and the Android file are made from a tag; they are not
   committed.
 * A platform is described as supported only once it has been run. Today that is
-  Windows, and Android on one tablet; a Linux 1.1.0 package was made but the
-  current version has not been run on Linux. Release notes must say so honestly.
+  Windows and Android (on one tablet); Linux builds, passes its tests and starts
+  (checked on 1.1.0) but has had little hands-on use. Release notes must say so honestly.
 
 ## 8. Conduct
 
