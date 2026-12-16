@@ -135,9 +135,9 @@ the same state (`tabs`, `store`, `search`, `notes`, `manuals`) and call the same
 code for pages, panels and dialogs, so switching loses nothing. Rules for keeping
 it that way:
 
-* The Touch layout only exists where `touch_offered()` is true: on Android, or on
-  a computer started with `--touch`. Without it, nothing about Touch is reachable
-  and the Desktop layout is drawn exactly as before.
+* Every version offers the switch (View → Interface, User Settings). `App::is_touch()`
+  decides: Android and `--touch` start on Touch; a computer starts on Desktop until
+  the person picks Touch (`store.interface_chosen`).
 * The choice is `store.desktop_interface` (false = Touch), saved with the other
   settings, and changed with `touch::set_interface`.
 * Shared drawing code that must differ in Touch (row height, the callout colour of

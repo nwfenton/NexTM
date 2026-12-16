@@ -726,19 +726,16 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 ui.label("Display in-line figures");
                 app.dirty |= ui.checkbox(&mut app.store.figures_inline, "").changed();
                 ui.end_row();
-                // Only where there is a touch layout to choose.
-                if app.touch_offered() {
-                    ui.label("Interface");
-                    let mut desktop = app.store.desktop_interface;
-                    ui.horizontal(|ui| {
-                        ui.radio_value(&mut desktop, false, "Touch");
-                        ui.radio_value(&mut desktop, true, "Desktop");
-                    });
-                    if desktop != app.store.desktop_interface {
-                        super::touch::set_interface(app, ctx, desktop);
-                    }
-                    ui.end_row();
+                ui.label("Interface");
+                let mut desktop = !app.is_touch();
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut desktop, false, "Touch");
+                    ui.radio_value(&mut desktop, true, "Desktop");
+                });
+                if desktop == app.is_touch() {
+                    super::touch::set_interface(app, ctx, desktop);
                 }
+                ui.end_row();
             });
             ui.add_space(10.0);
             if ui.button("Close").clicked() {
@@ -864,6 +861,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 (
                     "1.2.3",
                     &[
+                        "The Touch interface can now be chosen on every version, not only Android: View → Interface, or User Settings. A computer still starts on Desktop.",
                         "Touch: a finger dragged over the page now scrolls it wherever it lands. Before, a drag that began on a line of text did nothing, and the first drag after starting did nothing anywhere.",
                     ][..],
                 ),

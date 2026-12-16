@@ -1659,9 +1659,9 @@ fn the_desktop_layout_still_has_its_menus_toolbar_and_panels() {
     for name in ["File", "Edit", "View", "Help"] {
         assert!(rig.find(name).is_some(), "no {name:?}:\n{}", rig.names());
     }
-    // Without --touch, nothing about a touch layout is offered.
+    // Every version offers the switch to the touch layout.
     rig.click_a(Role::MenuItem, "View");
-    assert!(rig.find("Interface").is_none(), "{}", rig.names());
+    assert!(rig.find("Interface").is_some(), "{}", rig.names());
 }
 
 #[test]
@@ -1852,3 +1852,25 @@ fn a_finger_dragged_up_the_page_scrolls_it_wherever_it_lands() {
     assert!(failures.is_empty(), "the page did not scroll when a finger started at {failures:?}");
 }
 
+
+#[test]
+fn every_version_can_switch_to_the_touch_layout_and_back() {
+    // A computer starts on Desktop, with no `--touch`.
+    let mut rig = at_the_seal_page("any-switch");
+    assert!(!rig.app.is_touch());
+    let page_before = here(&rig);
+    rig.click_a(Role::MenuItem, "View");
+    rig.click("Interface");
+    rig.click("Touch");
+    assert!(rig.app.is_touch(), "Touch did not switch on");
+    assert!(rig.find("Print").is_none(), "{}", rig.names());
+    assert_eq!(here(&rig), page_before);
+    // Back from the touch settings page.
+    rig.click("More");
+    rig.click("Settings");
+    rig.click("Desktop (menus, toolbar and panels)");
+    rig.app.touch.settings = false;
+    rig.settle();
+    assert!(!rig.app.is_touch());
+    assert!(rig.find("File").is_some(), "{}", rig.names());
+}

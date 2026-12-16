@@ -480,6 +480,10 @@ pages, history, search and cart stay as they are. NexTM remembers the choice.
 The Desktop interface is the same as on Windows; it is small for a finger but
 has the menus and keyboard shortcuts.
 
+Windows and Linux offer the same switch. They start in the Desktop interface; pick
+**View → Interface → Touch** (or **Edit → User Settings**) to try the Touch interface,
+for example on a touch-screen laptop, and the choice is remembered.
+
 ## 14. What NexTM does not do
 
 * It does not run automated diagnostics that need test equipment on the vehicle.

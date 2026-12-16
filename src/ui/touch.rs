@@ -146,22 +146,20 @@ impl TouchState {
 impl App {
     /// True if the touch layout is the one being drawn.
     pub fn is_touch(&self) -> bool {
-        self.touch_offered() && !self.store.desktop_interface
-    }
-
-    /// True where the person may choose between the layouts: on Android, and
-    /// on a computer started with `--touch` to try the touch layout.
-    pub fn touch_offered(&self) -> bool {
-        cfg!(target_os = "android") || self.force_touch
+        // Android and `--touch` start on Touch; a computer starts on Desktop until the
+        // person picks Touch. Every version offers the switch.
+        !self.store.desktop_interface
+            && (cfg!(target_os = "android") || self.force_touch || self.store.interface_chosen)
     }
 }
 
 /// Changes the layout now, keeping everything that is open.
 pub fn set_interface(app: &mut App, ctx: &egui::Context, desktop: bool) {
-    if app.store.desktop_interface == desktop {
+    if app.is_touch() == !desktop {
         return;
     }
     app.store.desktop_interface = desktop;
+    app.store.interface_chosen = true;
     app.dirty = true;
     app.touch.close_all();
     app.panel = if !desktop {
@@ -1611,7 +1609,7 @@ fn settings(app: &mut App, ui: &mut Ui) {
         group(ui, origin + vec2(6.0, y + 12.0), "Interface");
         y += 30.0;
         let rows = cardrow(ui, &mut y, 2);
-        let desktop = app.store.desktop_interface;
+        let desktop = !app.is_touch();
         if radio_row(ui, rows[0], "Touch (large buttons and a drawer)", !desktop) {
             set_interface(app, &ctx, false);
         }

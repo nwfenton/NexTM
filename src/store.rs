@@ -187,8 +187,11 @@ pub struct Store {
     /// The practice manual is listed once; removing it is final.
     pub practice_added: bool,
     /// The Desktop interface (menus, toolbar, side panels) is chosen instead of
-    /// the Touch one. Only the Android build offers the choice; it starts on Touch.
+    /// the Touch one. Android starts on Touch; other systems start on Desktop until
+    /// the person picks Touch (see `interface_chosen`).
     pub desktop_interface: bool,
+    /// The person has picked an interface themselves, so Touch is wanted on a computer too.
+    pub interface_chosen: bool,
 }
 
 // ---- Sizes and time ----
