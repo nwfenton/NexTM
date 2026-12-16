@@ -862,6 +862,12 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             ui.add_space(6.0);
             for (version, changes) in [
                 (
+                    "1.2.2",
+                    &[
+                        "Touch: fixed the page text not being drawn in 1.2.1. A new check now looks at what is really painted on screen, in both layouts.",
+                    ][..],
+                ),
+                (
                     "1.2.1",
                     &[
                         "Touch: dragging a finger over page text no longer selects it.",

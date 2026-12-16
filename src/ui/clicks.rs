@@ -17,6 +17,8 @@ struct Rig {
     /// Files let go over the window with the next frame.
     dropping: Vec<egui::DroppedFileHandle>,
     dir: PathBuf,
+    /// The words drawn in the last frame (what is on screen, not what is named for screen readers).
+    painted: String,
 }
 
 #[derive(Debug)]
@@ -52,7 +54,7 @@ impl Rig {
         let frame = eframe::Frame::_new_kittest();
         let cursor = egui::CursorIcon::Default;
         let dropping = Vec::new();
-        let mut rig = Rig { ctx, app, frame, time: 0.0, seen: Vec::new(), cursor, dropping, dir };
+        let mut rig = Rig { ctx, app, frame, time: 0.0, seen: Vec::new(), cursor, dropping, dir, painted: String::new() };
         rig.settle();
         rig
     }
@@ -71,6 +73,20 @@ impl Rig {
         // No window here, so the textures are thrown away.
         out.textures_delta.clear();
         self.cursor = out.platform_output.cursor_icon;
+        fn words(shape: &egui::epaint::Shape, into: &mut String) {
+            match shape {
+                egui::epaint::Shape::Text(t) => {
+                    into.push_str(t.galley.text());
+                    into.push('\n');
+                }
+                egui::epaint::Shape::Vec(list) => list.iter().for_each(|s| words(s, into)),
+                _ => {}
+            }
+        }
+        self.painted.clear();
+        for clipped in &out.shapes {
+            words(&clipped.shape, &mut self.painted);
+        }
         if let Some(update) = out.platform_output.accesskit_update {
             self.seen = update
                 .nodes
@@ -1772,5 +1788,17 @@ fn dragging_across_page_text_selects_it_on_the_desktop_but_never_on_touch() {
         let line = page(&rig).link_spots.first().map(|s| s.0.center()).expect("no link on the page");
         rig.drag(line - vec2(60.0, 0.0), line + vec2(60.0, 0.0));
         assert_eq!(text_is_selected(&rig), selected, "touch: {touch}");
+    }
+}
+
+#[test]
+fn page_text_is_drawn_in_both_layouts() {
+    for (touch, name) in [(false, "draw-desktop"), (true, "draw-touch")] {
+        let rig = if touch { touch_seal_page(name) } else { at_the_seal_page(name) };
+        assert!(
+            rig.painted.contains("Remove the old seal from its groove."),
+            "touch: {touch}; drawn on screen:\n{}",
+            rig.painted
+        );
     }
 }

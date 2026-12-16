@@ -3463,7 +3463,10 @@ impl PageState {
             .cloned();
         // A finger drags to scroll, so on a touch screen a touch never selects the words
         // (holding a press opens the menu to copy them instead).
-        if !theme::touch() {
+        // (That call is also what draws the words, so the touch layout draws them itself.)
+        if theme::touch() {
+            ui.painter().galley(origin, galley.clone(), color);
+        } else {
             egui::text_selection::LabelSelectionState::label_text_selection(
                 ui,
                 &response,
