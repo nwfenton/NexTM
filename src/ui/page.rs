@@ -255,6 +255,9 @@ pub struct PageState {
     split: f32,
     /// The narrowest each column of a table may be, and the text size then.
     column_mins: HashMap<usize, (f32, Vec<f32>)>,
+    /// A table's header rows were drawn again at the top of the page in the last frame.
+    #[cfg(test)]
+    sticky_head: bool,
     /// Where the arrow beside the link to the open file belongs.
     file_mark: Option<f32>,
     /// The open list of sheets of an item drawn on several, and that item.
@@ -369,6 +372,8 @@ impl PageState {
             split: 0.4912,
             file: None,
             column_mins: HashMap::new(),
+            #[cfg(test)]
+            sticky_head: false,
             file_mark: None,
             sheets_of: None,
             sheets_item: String::new(),
@@ -546,6 +551,12 @@ impl PageState {
         self.hold_place();
         self.file = Some(FilePane { entry, view: None, art: Viewer::default() });
         self.reveal_figure();
+    }
+
+    /// Whether a table's header rows were drawn again at the top of the page since it opened.
+    #[cfg(test)]
+    pub fn sticky_head(&self) -> bool {
+        self.sticky_head
     }
 
     /// Whether the pane beside the text is open.
@@ -3203,10 +3214,10 @@ impl PageState {
         }
         // Rows of top-level tables are skipped when off screen.
         let key = (!at.compact).then_some(at.top);
-        let draw = |me: &mut PageState, ui: &mut Ui, actions: &mut Vec<Action>| {
+        let draw = |me: &mut PageState, ui: &mut Ui, actions: &mut Vec<Action>, only: std::ops::Range<usize>| {
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
             let clip = ui.clip_rect();
-            for (ri, row) in t.rows.iter().enumerate() {
+            for (ri, row) in t.rows.iter().enumerate().skip(only.start).take(only.len()) {
                 let top = ui.cursor().min;
                 if let Some(h) = key.and_then(|k| me.rows.get(&(k, ri)).copied()) {
                     // Every row is drawn while a line or a word is being
@@ -3300,12 +3311,33 @@ impl PageState {
         };
         if total > avail + 1.0 {
             egui::ScrollArea::horizontal().scroll_source(theme::scroll_source()).id_salt(("table", at.top)).show(ui, |ui| {
-                draw(self, ui, actions);
+                draw(self, ui, actions, 0..t.rows.len());
                 ui.add_space(12.0);
                 keys::sideways(ui, Pane::Text);
             });
         } else {
-            ui.scope(|ui| draw(self, ui, actions));
+            let table_top = ui.cursor().min;
+            ui.scope(|ui| draw(self, ui, actions, 0..t.rows.len()));
+            // A long table keeps its header rows at the top of the page area while it is
+            // scrolled (MIL-STD-40051E A.5.1.7 c): they are drawn again over the rows that
+            // have gone past, once the real ones have scrolled out of sight.
+            let clip = ui.clip_rect();
+            let bottom = ui.cursor().min.y;
+            let head_h: f32 = key
+                .map(|k| (0..t.head).filter_map(|ri| self.rows.get(&(k, ri)).copied()).sum())
+                .unwrap_or(0.0);
+            if t.head > 0 && head_h > 0.0 && table_top.y + head_h < clip.min.y && bottom > clip.min.y + head_h + 24.0 {
+                let r = Rect::from_min_size(pos2(table_top.x, clip.min.y), vec2(total, head_h));
+                ui.painter().rect_filled(r, 0, Color32::WHITE);
+                let mut child = ui.new_child(
+                    UiBuilder::new().max_rect(Rect::from_min_size(r.min, vec2(total, f32::INFINITY))).id_salt(("sticky", at.top)),
+                );
+                draw(self, &mut child, actions, 0..t.head);
+                #[cfg(test)]
+                {
+                    self.sticky_head = true;
+                }
+            }
         }
     }
 

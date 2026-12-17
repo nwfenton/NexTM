@@ -274,6 +274,12 @@ impl App {
                 }
             }
         }
+        if entry(ui, true, "Lists of Figures and Tables", "")
+            .on_hover_text("Every numbered figure and table of the manual; each one opens where it is")
+            .clicked()
+        {
+            self.dialog = Some(Dialog::Lists { tables: false });
+        }
         if entry(ui, true, "Restore Initial View", "")
             .on_hover_text("Panels, widths, the drawing pane and its zoom go back to how they start")
             .clicked()

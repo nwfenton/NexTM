@@ -610,6 +610,14 @@ fn toc(app: &mut App, ui: &mut Ui) {
         });
     }
     ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.add_space(6.0);
+        let wide = (ui.max_rect().width() - 12.0).max(80.0);
+        if theme::panel_button(ui, "Figures and tables", wide, true).clicked() {
+            app.dialog = Some(Dialog::Lists { tables: false });
+        }
+    });
+    ui.add_space(6.0);
 
     let ds = &manual.dataset;
     let reveal = std::mem::take(&mut app.toc.reveal);

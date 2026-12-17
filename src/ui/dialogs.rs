@@ -17,6 +17,26 @@ use super::keys::{self, Pane};
 use super::theme;
 use super::App;
 
+/// The figures (or tables) a manual numbers, in book order: the line to show,
+/// the page it is on, and its element id. Read from the manual's index, so no
+/// page has to be opened.
+pub fn list_entries(manual: &Manual, tables: bool) -> Vec<(String, u32, String)> {
+    let want = if tables { crate::doc::IdKind::Table } else { crate::doc::IdKind::Figure };
+    let word = if tables { "Table" } else { "Figure" };
+    let mut seen = HashSet::new();
+    let mut list = Vec::new();
+    for (id, info) in &manual.index.ids {
+        if info.kind != want || !seen.insert((info.doc, info.num.clone(), id.clone())) {
+            continue;
+        }
+        let Some(doc) = manual.index.docs.get(info.doc as usize) else { continue };
+        let number = if info.num.is_empty() { String::new() } else { format!(" {}", info.num) };
+        let place = if doc.wp.is_empty() { doc.title.clone() } else { format!("{}  {}", doc.wp, doc.title) };
+        list.push((format!("{word}{number}   –   {place}"), info.doc, id.clone()));
+    }
+    list
+}
+
 /// The dialog boxes. Only one is open at a time; `show` draws it and acts on the buttons.
 pub enum Dialog {
     Help,
@@ -48,6 +68,8 @@ pub enum Dialog {
     /// A paragraph of the page, to choose part of and copy.
     SelectText { text: String },
     ReleaseNotes,
+    /// The manual's figures (or its tables), each opening where it is.
+    Lists { tables: bool },
     /// Something to tell the person, until they press OK.
     Notice { title: String, text: String },
     /// What is known about one file of a manual. The checks that need the file
@@ -489,6 +511,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let mut keep = true;
     // Set by the Help box's button: swap this dialog for the full manual.
     let mut open_manual = false;
+    // Set by the lists of figures and tables: the page and the element to go to.
+    let mut go_to: Option<(PathBuf, String, String)> = None;
     let screen = ctx.content_rect().size();
     let width = |w: f32| w.min(screen.x - 60.0);
     // The touch layout does not shrink the window for the keyboard. A box with
@@ -1058,6 +1082,54 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 }
             });
         }
+        Dialog::Lists { tables } => {
+            ui.set_width(width(560.0));
+            ui.heading("Figures and tables");
+            ui.add_space(4.0);
+            let row = if theme::touch() { 46.0 } else { 24.0 };
+            ui.horizontal(|ui| {
+                ui.selectable_value(tables, false, "List of figures");
+                ui.selectable_value(tables, true, "List of tables");
+            });
+            ui.add_space(4.0);
+            match app.current_manual() {
+                None => {
+                    ui.label("Open a manual to see its lists.");
+                }
+                Some((path, manual)) => {
+                    let list = list_entries(&manual, *tables);
+                    if list.is_empty() {
+                        ui.label(if *tables {
+                            "This manual has no numbered tables."
+                        } else {
+                            "This manual has no numbered figures."
+                        });
+                    }
+                    egui::ScrollArea::vertical().max_height(screen.y * 0.6).show_rows(
+                        ui,
+                        row,
+                        list.len(),
+                        |ui, range| {
+                            for (label, doc, id) in &list[range] {
+                                let resp = ui.add_sized(
+                                    [ui.available_width(), row],
+                                    egui::Button::new(label).wrap().frame(false),
+                                );
+                                if resp.clicked() {
+                                    let at = manual.index.docs[*doc as usize].path.clone();
+                                    go_to = Some((path.clone(), at, id.clone()));
+                                }
+                            }
+                            keys::scroll(ui, Pane::Dialog);
+                        },
+                    );
+                }
+            }
+            ui.add_space(8.0);
+            if ui.button("Close").clicked() {
+                keep = false;
+            }
+        }
         Dialog::PickFile { folder, want, show_all, access, checked } => {
             let want = *want;
             let touch = cfg!(target_os = "android");
@@ -1186,7 +1258,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             });
         }
     });
-    if open_manual {
+    if let Some((manual, doc, id)) = go_to {
+        app.go(ctx, super::Place::Page { manual, doc }, super::Jump::Anchor(id));
+    } else if open_manual {
         app.dialog = Some(Dialog::Manual { jump: None });
     } else if keep && !modal.should_close() && app.dialog.is_none() {
         app.dialog = Some(dialog);

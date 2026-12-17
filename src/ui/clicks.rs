@@ -1970,3 +1970,59 @@ fn print_screen_makes_a_one_sheet_pdf_of_the_picture_of_the_window() {
     let sheet = pdf.render(0, 1.0).unwrap();
     assert!(sheet.pixels().filter(|p| p[0] < 60 && p[3] > 200).count() > 2000, "the picture is not on the sheet");
 }
+
+#[test]
+fn a_long_tables_header_rows_stay_at_the_top_while_it_scrolls() {
+    let rows: String = (0..120)
+        .map(|n| format!("<row><entry>part {n:03}</entry><entry>plain</entry></row>"))
+        .collect();
+    let wp = format!(
+        r#"<gim wpno="W1"><wpidinfo><title>Long table</title></wpidinfo><para>Before the table.</para>
+<table><tgroup cols="2"><thead><row><entry>STICKY ONE</entry><entry>STICKY TWO</entry></row></thead><tbody>{rows}</tbody></tgroup></table><para>After.</para></gim>"#
+    );
+    let dataset = "<Dataset><Id>LT</Id><Weapsys>Lt</Weapsys><TocFilepath>toc.xml</TocFilepath></Dataset>";
+    let toc = r#"<toc><tocEntry title="LT"><tocEntry filename="wp/long.xml"/></tocEntry></toc>"#;
+    let files = [("dataset.xml", dataset), ("toc.xml", toc), ("wp/long.xml", wp.as_str())];
+    let mut rig = Rig::new("sticky-head");
+    std::fs::create_dir_all(&rig.dir).unwrap();
+    let file = rig.dir.join("lt.iads");
+    std::fs::write(&file, crate::practice::package(&files).unwrap()).unwrap();
+    let path = rig.app.add_manual(&file).unwrap();
+    let ctx = rig.ctx.clone();
+    rig.app.open_manual(&ctx, &path);
+    rig.settle();
+    rig.app.go(&ctx, Place::Page { manual: path, doc: "wp/long.xml".into() }, Jump::Top);
+    rig.settle();
+    assert!(!page(&rig).sticky_head(), "the header was repeated while it was still in view");
+    // Scroll part of the way down the table.
+    for _ in 0..3 {
+        rig.press(egui::Key::PageDown);
+    }
+    rig.settle();
+    assert!(page(&rig).sticky_head(), "the header rows were not kept at the top");
+    assert!(rig.painted.contains("STICKY ONE"), "the header rows are not drawn:\n{}", rig.painted);
+}
+
+#[test]
+fn the_lists_of_figures_and_tables_open_each_entry_where_it_is() {
+    let mut rig = at_the_seal_page("lists");
+    let manual = rig.app.current_manual().expect("a manual is open").1;
+    let figures = super::dialogs::list_entries(&manual, false);
+    assert!(!figures.is_empty(), "the practice manual has numbered figures");
+    assert!(figures[0].0.starts_with("Figure"), "{}", figures[0].0);
+    rig.click_a(Role::MenuItem, "View");
+    rig.click("Lists of Figures and Tables");
+    assert!(matches!(rig.app.dialog, Some(Dialog::Lists { tables: false })));
+    let first = figures[0].0.clone();
+    rig.click(&first);
+    assert!(rig.app.dialog.is_none(), "the list stayed open");
+    let (_, _, doc) = rig.app.current_doc().expect("on a page");
+    assert_eq!(doc, figures[0].1);
+}
+
+#[test]
+fn the_contents_panel_has_a_button_for_the_lists() {
+    let mut rig = at_the_seal_page("lists-button");
+    rig.click("Figures and tables");
+    assert!(matches!(rig.app.dialog, Some(Dialog::Lists { .. })));
+}
