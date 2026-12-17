@@ -244,4 +244,49 @@ mod tests {
         assert_eq!(order, ["text", "eye", "text"]);
         std::fs::remove_dir_all(dir).unwrap();
     }
+
+    /// Builds the page `xml` inside a one-page package and returns it.
+    fn built_page(name: &str, xml: &str) -> crate::doc::Page {
+        let files = [FILES[0], FILES[1], ("wp/general.xml", xml)];
+        let dir = std::env::temp_dir().join(format!("tm-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("page.iads");
+        std::fs::write(&file, package(&files).unwrap()).unwrap();
+        let manual = Manual::open(&file, &dir, &Progress::default()).unwrap();
+        let doc = manual.index.docs.iter().position(|d| d.path.ends_with("general.xml")).unwrap();
+        let page = manual.page(doc as u32, None);
+        std::fs::remove_dir_all(dir).unwrap();
+        page
+    }
+
+    #[test]
+    fn text_added_by_the_current_change_gets_a_bar_and_earlier_changes_get_none() {
+        let page = built_page(
+            "bars",
+            r#"<descwp chngno="2"><title>Intro</title>
+<para>Plain.</para>
+<para inschlvl="2" changeref="PCR_7" comment="New torque value">Torque to 40.</para>
+<para inschlvl="1">An earlier change.</para>
+<para>Fit the <change inschlvl="2" comment="Part renamed">new</change> seal.</para>
+<para inschlvl="2" delchlvl="3">Marked twice.</para></descwp>"#,
+        );
+        assert_eq!(page.change_no, "2");
+        let texts: Vec<String> = page
+            .changes
+            .iter()
+            .map(|c| format!("{}|{}", c.comment, c.change_ref))
+            .collect();
+        assert_eq!(texts, ["New torque value|PCR_7", "Part renamed|", "|"], "{:?}", page.changes);
+        // Each bar covers the block of the changed text and no other.
+        let first = page.changes[0].first;
+        assert!(page.change_for(first).is_some());
+        assert!(page.change_for(first - 1).is_none(), "the plain paragraph got a bar");
+        assert!(page.change_for(first + 1).is_none(), "the earlier change got a bar");
+    }
+
+    #[test]
+    fn a_page_with_no_change_number_shows_no_bars() {
+        let page = built_page("nobars", r#"<descwp><title>Intro</title><para inschlvl="1">Text.</para></descwp>"#);
+        assert!(page.changes.is_empty());
+    }
 }

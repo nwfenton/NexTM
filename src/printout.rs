@@ -298,7 +298,12 @@ struct Layout<'a> {
     boxes: HashMap<String, usize>,
     tables: usize,
     out: Vec<Item>,
+    /// How many lists of blocks are being laid out inside one another: 0 is the page itself.
+    depth: u32,
 }
+
+/// Where a change bar stands on a printed sheet: in the left margin, beside the text.
+const BAR_X: f32 = MARGIN - 8.0;
 
 impl Layout<'_> {
     /// Adds one line (a height and its drawing instructions).
@@ -490,8 +495,11 @@ impl Layout<'_> {
 
     /// Lays out a list of blocks; parts that follow one another are gathered into one table.
     fn blocks(&mut self, list: &[Block], x: f32, width: f32, compact: bool) {
+        let top_level = self.depth == 0;
+        self.depth += 1;
         let mut i = 0;
         while i < list.len() {
+            let (first_item, first_block) = (self.out.len(), i);
             // Parts that follow one another make one table; the marks that
             // links go to sit between them and print nothing.
             if matches!(list[i], Block::Part(_)) {
@@ -501,10 +509,26 @@ impl Layout<'_> {
                     .count();
                 self.parts(&list[i..i + run], x, width);
                 i += run;
+                self.bar_for(top_level, first_block..i, first_item);
                 continue;
             }
             self.block(&list[i], x, width, compact);
             i += 1;
+            self.bar_for(top_level, first_block..i, first_item);
+        }
+        self.depth -= 1;
+    }
+
+    /// Draws the change bar down the left margin beside the lines made from the top-level
+    /// blocks `blocks`, which start at line `first_item`, if the page's current change
+    /// marks any of them.
+    fn bar_for(&mut self, top_level: bool, blocks: std::ops::Range<usize>, first_item: usize) {
+        if !top_level || !blocks.clone().any(|b| self.page.change_for(b).is_some()) {
+            return;
+        }
+        for item in &mut self.out[first_item..] {
+            let h = height(item);
+            item.ops.push(Op::Stroke { from: (BAR_X, 0.0), to: (BAR_X, h), width: 2.0, colour: INK });
         }
     }
 
@@ -1176,6 +1200,13 @@ fn draw(content: &mut Content, op: &Op, high: f32) {
     }
 }
 
+/// Small words that start at `x`, or end there when `right`.
+fn placed(fonts: &mut Fonts, text: &str, x: f32, y: f32, right: bool) -> Vec<Op> {
+    let long = fonts.width(text, false, 8.0);
+    let left = if right { x - long } else { x };
+    centred(fonts, text, false, 8.0, left + long / 2.0, y)
+}
+
 /// Words centred on a point, as the marking and page numbers are set.
 fn centred(fonts: &mut Fonts, text: &str, bold: bool, size: f32, x: f32, y: f32) -> Vec<Op> {
     let mut at = x - fonts.width(text, bold, size) / 2.0;
@@ -1251,12 +1282,18 @@ pub fn pdf(
         boxes,
         tables: 0,
         out: Vec::new(),
+        depth: 0,
     };
     if !page.banner.is_empty() {
         let banner = Block::Banner { label: page.banner.clone(), start: true };
         layout.block(&banner, MARGIN, width, false);
     }
     layout.blocks(&page.blocks, MARGIN, width, false);
+    // The last sheet says where the work package ends.
+    if !page.blocks.is_empty() {
+        layout.space(GAP);
+        layout.plain("End of work package", Style { center: true, ..BOLD }, MARGIN, width, false);
+    }
     let items = std::mem::take(&mut layout.out);
     let sheets = paginate(items, top, bottom);
     let Layout { mut fonts, frames, .. } = layout;
@@ -1282,6 +1319,7 @@ pub fn pdf(
 
     let heading = format!("{}  —  {title}", manual.dataset.id);
     let count = sheets.len();
+    let printed = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
     for (n, (sheet, &(page_id, content_id))) in sheets.iter().zip(&sheet_ids).enumerate() {
         let mut content = Content::new();
         watermark(&mut content, &mut fonts, &manual.dataset.watermark, wide, high);
@@ -1300,6 +1338,18 @@ pub fn pdf(
         ops.push(Op::Stroke { from: (MARGIN, 46.0), to: (wide - MARGIN, 46.0), width: 0.5, colour: INK });
         let number = format!("Page {} of {count}", n + 1);
         ops.extend(centred(&mut fonts, &number, false, 8.0, wide / 2.0, high - 34.0));
+        // Work package number, the change this sheet carries bars for, the time of printing
+        // and the reminder to destroy the copy (MIL-STD-40051E A.5.1.10).
+        if !page.wp_no.is_empty() {
+            ops.extend(placed(&mut fonts, &format!("WP {}", page.wp_no), MARGIN, high - 34.0, false));
+        }
+        let barred = sheet.ops.iter().any(|o| matches!(o, Op::Stroke { from, .. } if from.0 == BAR_X));
+        if barred {
+            let text = format!("Change {}", page.change_no);
+            ops.extend(placed(&mut fonts, &text, wide - MARGIN, high - 34.0, true));
+        }
+        ops.extend(placed(&mut fonts, "Printed copy: destroy after use", MARGIN, high - 26.0, false));
+        ops.extend(placed(&mut fonts, &format!("Printed {printed}"), wide - MARGIN, high - 26.0, true));
         for op in sheet.ops.iter().chain(&ops) {
             draw(&mut content, op, high);
         }

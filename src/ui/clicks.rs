@@ -1874,3 +1874,28 @@ fn every_version_can_switch_to_the_touch_layout_and_back() {
     assert!(!rig.app.is_touch());
     assert!(rig.find("File").is_some(), "{}", rig.names());
 }
+
+#[test]
+fn restore_initial_view_puts_the_panels_back_and_keeps_the_page() {
+    let mut rig = at_the_seal_page("restore-view");
+    let (page_before, tabs, history) = (here(&rig), rig.app.tabs.len(), rig.app.store.history.len());
+    rig.app.panel_width = [610.0, 640.0];
+    rig.app.panel = Some(Panel::History);
+    rig.settle();
+    rig.click_a(Role::MenuItem, "View");
+    rig.click("Restore Initial View");
+    assert_eq!(rig.app.panel_width, [320.0, 400.0]);
+    assert_eq!(rig.app.panel, Some(Panel::Toc));
+    assert!(!page(&rig).pane_open());
+    assert_eq!(here(&rig), page_before);
+    assert_eq!((rig.app.tabs.len(), rig.app.store.history.len()), (tabs, history));
+}
+
+#[test]
+fn the_touch_sheet_offers_restore_initial_view() {
+    let mut rig = touch_seal_page("touch-restore");
+    rig.click("More");
+    rig.click("Restore initial view");
+    assert!(!rig.app.touch.sheet, "the sheet stayed open");
+    assert!(rig.app.panel.is_none() && rig.app.touch.drawer.is_none());
+}

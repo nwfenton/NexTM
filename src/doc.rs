@@ -266,6 +266,30 @@ pub struct Page {
     pub groups: Vec<(usize, String, String)>,
     /// What opens what on a diagnostic page.
     pub flow: walk::Flow,
+    /// Text added or changed by the page's current change (MIL-STD-40051E 4.13.1.1).
+    /// Kept outside `blocks` so that search positions do not move.
+    pub changes: Vec<ChangeMark>,
+    /// The page's current change number (`chngno` of its root), empty if it has none.
+    pub change_no: String,
+    /// The work package number the page's root gives itself (`wpno`).
+    pub wp_no: String,
+}
+
+/// A stretch of blocks that carries a change bar: the top-level blocks from `first` up to
+/// (not including) `last`, the note the author gave it, and the change record it names.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChangeMark {
+    pub first: usize,
+    pub last: usize,
+    pub comment: String,
+    pub change_ref: String,
+}
+
+impl Page {
+    /// The change mark that covers the top-level block `i`, if there is one.
+    pub fn change_for(&self, i: usize) -> Option<&ChangeMark> {
+        self.changes.iter().find(|c| c.first <= i && i < c.last)
+    }
 }
 
 /// A heading listed under a page in the contents tree.
@@ -431,6 +455,12 @@ struct Builder<'a> {
     tree_ends: bool,
     /// Steps counted so far on an inspection page.
     inspected: u32,
+    /// The page's current change number; only text marked with it gets a bar.
+    change_no: String,
+    changes: Vec<ChangeMark>,
+    /// While nested blocks are built into a list of their own: the top-level block each
+    /// outer list is about to receive, outermost first.
+    nest: Vec<usize>,
 }
 
 /// Builds a page from its parsed XML. One pass over the tree, element by element.
@@ -471,6 +501,9 @@ pub fn build(doc: &xml::Doc, o: &BuildOpts) -> Page {
         symptoms: 0,
         tree_ends: false,
         inspected: 0,
+        change_no: doc.root.attr("chngno").unwrap_or("").trim().to_string(),
+        changes: Vec::new(),
+        nest: Vec::new(),
     };
     b.starting_values(&doc.root);
     b.root(&doc.root);
@@ -503,6 +536,9 @@ pub fn build(doc: &xml::Doc, o: &BuildOpts) -> Page {
         figure_tool,
         groups: b.groups,
         flow: b.flow,
+        changes: b.changes,
+        change_no: b.change_no,
+        wp_no: doc.root.attr("wpno").unwrap_or("").trim().to_string(),
     }
 }
 
@@ -837,6 +873,35 @@ fn holds_blocks(e: &Elem) -> bool {
 }
 
 /// Elements that interrupt a paragraph.
+/// The note and change record of the first thing at or under `e` that the change `number`
+/// inserted or changed (`inschlvl` equal to it), looking through text but not into the
+/// blocks inside `e`, which get their own bars. `None` if there is nothing.
+fn changed_by(e: &Elem, number: &str) -> Option<(String, String)> {
+    fn marked(e: &Elem, number: &str) -> Option<(String, String)> {
+        if e.attr("inschlvl").map(str::trim) == Some(number) {
+            return Some((
+                e.attr("comment").unwrap_or("").trim().to_string(),
+                e.attr("changeref").unwrap_or("").trim().to_string(),
+            ));
+        }
+        None
+    }
+    fn under(e: &Elem, number: &str) -> Option<(String, String)> {
+        for c in e.elements() {
+            if let Some(found) = marked(c, number) {
+                return Some(found);
+            }
+            if !is_block(&c.name) {
+                if let Some(found) = under(c, number) {
+                    return Some(found);
+                }
+            }
+        }
+        None
+    }
+    marked(e, number).or_else(|| under(e, number))
+}
+
 fn is_block(name: &str) -> bool {
     matches!(
         name,
@@ -1370,7 +1435,9 @@ impl<'a> Builder<'a> {
 
     fn sub_blocks(&mut self, f: impl FnOnce(&mut Self)) -> Vec<Block> {
         let outer = std::mem::take(&mut self.out);
+        self.nest.push(outer.len());
         f(self);
+        self.nest.pop();
         std::mem::replace(&mut self.out, outer)
     }
 
@@ -1501,8 +1568,34 @@ impl<'a> Builder<'a> {
         }
     }
 
-    // Elements that get a heading in the contents tree are noted first, with the block they start at.
+    /// Builds one element, then notes a change bar for it if the page's current change
+    /// added or changed it.
     fn elem(&mut self, e: &Elem, indent: u8) {
+        let start = self.out.len();
+        self.elem_inner(e, indent);
+        if !self.change_no.is_empty() {
+            self.mark_change(e, start);
+        }
+    }
+
+    /// Notes a change bar for the blocks made from `e` (made at `start` onwards) when `e`, or
+    /// text inside it that is not a block of its own, is marked as inserted or changed by
+    /// the current change. Deleted text (`delchlvl`) is not shown at all by the standard,
+    /// and is not marked here.
+    fn mark_change(&mut self, e: &Elem, start: usize) {
+        let Some((comment, change_ref)) = changed_by(e, &self.change_no) else { return };
+        let (first, last) = match self.nest.first() {
+            // Inside a box or table cell: the top-level block that holds it gets the bar.
+            Some(&top) => (top, top + 1),
+            None => (start, self.out.len()),
+        };
+        if last > first {
+            self.changes.push(ChangeMark { first, last, comment, change_ref });
+        }
+    }
+
+    // Elements that get a heading in the contents tree are noted first, with the block they start at.
+    fn elem_inner(&mut self, e: &Elem, indent: u8) {
         if !self.applies(e) {
             return;
         }

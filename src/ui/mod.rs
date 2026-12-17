@@ -513,6 +513,29 @@ impl App {
         }
     }
 
+    /// Returns the window to how it starts (MIL-STD-40051E "restore initial navigation
+    /// view"): the side panel and its width, the drawing pane and its zoom, the divider, and
+    /// the floating drawers and sheets. The open pages, tabs, history and settings stay.
+    pub fn restore_initial_view(&mut self, ctx: &egui::Context) {
+        self.panel_width = [320.0, 400.0];
+        self.touch.close_all();
+        self.panel = if self.is_touch() {
+            None
+        } else if self.current_manual().is_some() {
+            Some(Panel::Toc)
+        } else {
+            Some(Panel::History)
+        };
+        for tab in &mut self.tabs {
+            if let View::Page(p) = &mut tab.view {
+                p.restore_view();
+            }
+        }
+        ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+        self.message("The view is back as it started.");
+        ctx.request_repaint();
+    }
+
     pub fn go(&mut self, ctx: &egui::Context, place: Place, jump: Jump) {
         if let Some(m) = place.manual() {
             let m = m.clone();

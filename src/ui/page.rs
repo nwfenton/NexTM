@@ -30,6 +30,25 @@ use super::{drawing_action, Action, Jump, Place, MISSING_LINK};
 
 /// The colour of page text.
 const INK: Color32 = Color32::from_rgb(18, 18, 18);
+
+/// Draws the change bar in the margin beside `block`, the text the page's current change
+/// added or changed (MIL-STD-40051E 4.13.1.1). Resting the pointer on it, or holding a
+/// finger on it, says what changed.
+fn change_bar(ui: &mut Ui, i: usize, block: Rect, mark: &doc::ChangeMark, number: &str) {
+    let bar = Rect::from_min_max(pos2(block.min.x - 12.0, block.min.y), pos2(block.min.x - 9.0, block.max.y));
+    ui.painter().rect_filled(bar, 0, Color32::BLACK);
+    let hit = Rect::from_min_max(pos2(bar.min.x - 4.0, bar.min.y), pos2(bar.max.x + 4.0, bar.max.y));
+    let id = ui.scope_id().with(("change-bar", i));
+    let response = ui.interact(hit, id, Sense::click());
+    let said = if mark.comment.is_empty() {
+        format!("Changed by change {number}")
+    } else {
+        format!("Change {number}: {}", mark.comment)
+    };
+    let said = if mark.change_ref.is_empty() { said } else { format!("{said}\n{}", mark.change_ref) };
+    theme::named(&response, egui::accesskit::Role::Image, &format!("Change bar. {said}"));
+    response.on_hover_text(said);
+}
 /// The original sets page text at 15 px; its pictures are at 125% scaling and
 /// the window is drawn at 0.8, so that is 18.75 here.
 const SIZE: f32 = 18.75;
@@ -1636,6 +1655,16 @@ impl PageState {
         true
     }
 
+    /// Puts the page's own view back as it starts: the drawing pane shut and fitted, the
+    /// divider in its first place and not swapped. The page, scroll place and answers stay.
+    pub fn restore_view(&mut self) {
+        self.close_pane();
+        self.collapsed = None;
+        self.swapped = false;
+        self.split = 0.4912;
+        self.viewer.reset();
+    }
+
     /// Shuts the pane beside the text, keeping the reader's place.
     fn close_pane(&mut self) {
         self.hold_place();
@@ -1852,6 +1881,9 @@ impl PageState {
                         let h = (child.min_rect().max.y - top).max(0.0);
                         self.heights[i] = Some(h);
                         ui.allocate_space(vec2(width, h));
+                        if let Some(mark) = page.change_for(i) {
+                            change_bar(ui, i, Rect::from_min_size(pos2(left, top), vec2(width, h)), mark, &page.change_no);
+                        }
                     }
                     if first_visible.is_none() && ui.cursor().min.y > clip.min.y {
                         first_visible = Some(i);

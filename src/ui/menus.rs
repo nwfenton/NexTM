@@ -271,6 +271,12 @@ impl App {
                 }
             }
         }
+        if entry(ui, true, "Restore Initial View", "")
+            .on_hover_text("Panels, widths, the drawing pane and its zoom go back to how they start")
+            .clicked()
+        {
+            self.restore_initial_view(&ctx);
+        }
         ui.separator();
         submenu(ui, "Interface", |ui| {
             ui.set_min_width(112.0);

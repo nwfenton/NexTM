@@ -1165,11 +1165,14 @@ fn sheet(app: &mut App, ctx: &egui::Context) {
         parts.then_some("Parts list (spreadsheet)"),
         app.current_manual().is_some().then_some("All files in this package"),
         Some("Print options"),
+        Some("Restore initial view"),
     ]
     .into_iter()
     .flatten()
     .collect();
-    let height = 330.0 + if extras.is_empty() { 0.0 } else { 64.0 };
+    // The small items wrap onto more rows when one will not hold them.
+    let rows = chip_rows(&extras, screen.width() - 24.0 - 150.0);
+    let height = 330.0 + 64.0 * rows.last().map_or(0, |r| r + 1) as f32;
     let top = screen.max.y - height * t;
     let area = Rect::from_min_max(pos2(screen.min.x, top), screen.max);
     let mut close = false;
@@ -1257,13 +1260,14 @@ fn sheet(app: &mut App, ctx: &egui::Context) {
             }
             // Features that have no button of their own in the reference.
             let mut x = area.min.x + pad;
-            let y = base + 52.0;
-            for name in &extras {
-                let width = 24.0 + ui.painter().layout_no_wrap((*name).into(), theme::ui_font(15.0), theme::INK).size().x;
-                let chip = Rect::from_min_size(pos2(x, y), vec2(width + 8.0, 48.0));
-                if x + chip.width() > area.max.x - 150.0 {
-                    break;
+            let mut row = 0;
+            for (name, &chip_row) in extras.iter().zip(&rows) {
+                if chip_row != row {
+                    row = chip_row;
+                    x = area.min.x + pad;
                 }
+                let y = base + 52.0 + 56.0 * row as f32;
+                let chip = Rect::from_min_size(pos2(x, y), vec2(chip_width(name), 48.0));
                 card(ui, chip);
                 line(ui, pos2(chip.min.x + 16.0, chip.center().y), name, theme::ui_font(15.0), theme::INK, chip.width());
                 if tap(ui, chip, name, name).clicked() {
@@ -1293,9 +1297,33 @@ fn sheet(app: &mut App, ctx: &egui::Context) {
     }
 }
 
+/// How wide the sheet's small item `name` is (an estimate that does not need a font).
+fn chip_width(name: &str) -> f32 {
+    32.0 + 8.4 * name.chars().count() as f32
+}
+
+/// Which row each of the sheet's small items goes on, so a row never runs under the Settings
+/// button: `room` is the width one row may fill.
+fn chip_rows(names: &[&str], room: f32) -> Vec<usize> {
+    let (mut row, mut used) = (0, 0.0);
+    names
+        .iter()
+        .map(|n| {
+            let w = chip_width(n) + 10.0;
+            if used > 0.0 && used + w > room {
+                row += 1;
+                used = 0.0;
+            }
+            used += w;
+            row
+        })
+        .collect()
+}
+
 /// The sheet's smaller items.
 fn extra(app: &mut App, ctx: &egui::Context, name: &str) {
     match name {
+        "Restore initial view" => app.restore_initial_view(ctx),
         "Parts cart" => app.dialog = Some(Dialog::Cart),
         "Parts list (spreadsheet)" => app.export_parts(),
         "All files in this package" => {
