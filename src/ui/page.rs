@@ -13,7 +13,7 @@ use eframe::egui::{
     Shape, Stroke, StrokeKind, TextFormat, TextureHandle, TextureOptions, Ui, UiBuilder,
 };
 
-use crate::doc::{self, AlertKind, Block, Link, Page, Part, Run, Table};
+use crate::doc::{self, AlertKind, Block, IdKind, Link, Page, Part, Run, Table};
 use crate::manual::{Manual, Target};
 use crate::media::{self, spots};
 use crate::package;
@@ -3606,9 +3606,14 @@ impl PageState {
                 Link::Anchor(_) => None,
             };
             let path = self.link_path(env, l);
-            match (head, path) {
+            let tip = match (head, path) {
                 (Some(h), Some(p)) => Some(format!("{h}\n{p}")),
                 (h, p) => h.or(p),
+            };
+            // An abbreviation or defined term says what it means.
+            match (self.meaning_of(env, l), tip) {
+                (Some(m), Some(t)) => Some(format!("{m}\n\n{t}")),
+                (m, t) => m.or(t),
             }
         });
         if let Some(t) = tip {
@@ -3671,6 +3676,22 @@ impl PageState {
                 self.follow(env, link, new_tab, actions);
             }
         }
+    }
+}
+
+impl PageState {
+    /// What a link to a defined term or abbreviation means, if it is one.
+    fn meaning_of(&self, env: &Env, link: &Link) -> Option<String> {
+        let (doc, id) = match link {
+            Link::Doc { doc, anchor: Some(id) } => (*doc, id),
+            Link::Anchor(id) => (self.doc, id),
+            _ => return None,
+        };
+        let info = env.manual.refs.ids.get(id)?;
+        if info.kind != IdKind::Other || info.num.is_empty() {
+            return None;
+        }
+        env.manual.definition(doc, id)
     }
 }
 

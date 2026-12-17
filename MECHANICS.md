@@ -352,3 +352,30 @@ Online data updates, online change-request submission, attachments on notes,
 3-D models, search suggestions while typing (live results take their place), and
 sound inside the built-in video player (a button hands the video to the
 system's player).
+
+## Prototype additions (viewer-standard behaviour, not in the original)
+
+Held back from a release until the person has tried them. They follow the
+public MIL-STD-40051E viewer rules; NexTM is not authorised or compliant (see
+docs/GOVERNANCE.md).
+
+- Change bars: a 3 px black bar 9–12 px left of each top-level block whose
+  `inschlvl` equals the root's `chngno` (a change inside a nested block marks
+  the outermost block). Earlier changes get none. The bar's hover/press text
+  is "Change N: comment" and the `changeref`. In print: a 2 pt line at
+  `MARGIN − 8`, and "Change N" bottom right.
+- Printed footer: "WP <number>" left, "Printed copy: destroy after use" on a
+  second row, "Printed YYYY-MM-DD HH:MM" right, and a bold "End of work
+  package" line after the last block.
+- Restore Initial View: panels 320/400 wide, contents panel, drawing pane shut,
+  split 0.4912, drawing zoom reset, not full screen; page and tabs kept.
+- Print Screen: the window's picture as a one-sheet landscape PDF.
+- Table header rows stay at the top while a long table (no sideways scroll)
+  is scrolled past; at least 24 px of body must still show.
+- Links: underlined, purple (#6A2C91) once followed in this session; the
+  setting "Links as in the original" turns this off.
+- Lists of figures and tables: from the manual's id index (every numbered
+  figure or table, in book order); each opens at its element id.
+- Defined terms: hovering (or press-and-hold) a term reference shows
+  "TERM: meaning", cut at a word after 600 characters.
+- Not handled: deleted-content marks (`delchlvl`) are not hidden or flagged.

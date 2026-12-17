@@ -2026,3 +2026,30 @@ fn the_contents_panel_has_a_button_for_the_lists() {
     rig.click("Figures and tables");
     assert!(matches!(rig.app.dialog, Some(Dialog::Lists { .. })));
 }
+
+/// Every button on the window says what it does, so that its hover text (or press-and-hold) and its
+/// name for a screen reader are never empty. Icon-only controls are the ones that could go without.
+fn buttons_without_a_name(rig: &Rig) -> Vec<Pos2> {
+    rig.seen.iter().filter(|n| n.0 == Role::Button && n.1.trim().is_empty()).map(|n| n.2).collect()
+}
+
+#[test]
+fn every_button_of_the_desktop_window_has_a_name_and_so_a_tip() {
+    let mut rig = at_the_seal_page("tips");
+    for panel in [Panel::Toc, Panel::History, Panel::Notes, Panel::Search] {
+        rig.app.panel = Some(panel);
+        rig.settle();
+        let bad = buttons_without_a_name(&rig);
+        assert!(bad.is_empty(), "{panel:?} has unnamed buttons at {bad:?}:\n{}", rig.names());
+    }
+}
+
+#[test]
+fn every_button_of_the_touch_window_has_a_name_and_so_a_tip() {
+    let mut rig = touch_seal_page("tips-touch");
+    let bad = buttons_without_a_name(&rig);
+    assert!(bad.is_empty(), "unnamed buttons at {bad:?}:\n{}", rig.names());
+    rig.click("More");
+    let bad = buttons_without_a_name(&rig);
+    assert!(bad.is_empty(), "the sheet has unnamed buttons at {bad:?}:\n{}", rig.names());
+}

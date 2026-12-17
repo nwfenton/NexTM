@@ -289,4 +289,24 @@ mod tests {
         let page = built_page("nobars", r#"<descwp><title>Intro</title><para inschlvl="1">Text.</para></descwp>"#);
         assert!(page.changes.is_empty());
     }
+
+    #[test]
+    fn a_defined_term_says_what_it_means_from_any_page() {
+        let glossary = r#"<descwp><title>Terms</title><term.def.list>
+<term.def id="t1"><term>RPM</term><def><para>Revolutions per    minute.</para></def></term.def>
+<term.def id="t2"><term>NOPE</term></term.def></term.def.list></descwp>"#;
+        let files = [FILES[0], FILES[1], ("wp/general.xml", glossary), ("wp/pressure.xml", r#"<tswp><para>Speed in <xref wpid="x" termdefid="t1"/>.</para></tswp>"#)];
+        let dir = std::env::temp_dir().join(format!("tm-terms-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("terms.iads");
+        std::fs::write(&file, package(&files).unwrap()).unwrap();
+        let manual = Manual::open(&file, &dir, &Progress::default()).unwrap();
+        let doc = manual.index.docs.iter().position(|d| d.path.ends_with("general.xml")).unwrap() as u32;
+        assert_eq!(manual.definition(doc, "t1").as_deref(), Some("RPM: Revolutions per minute."));
+        // Asked again, it comes from the kept answer; one with no meaning gives nothing.
+        assert_eq!(manual.definition(doc, "t1").as_deref(), Some("RPM: Revolutions per minute."));
+        assert_eq!(manual.definition(doc, "t2"), None);
+        assert_eq!(manual.definition(doc, "missing"), None);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

@@ -1102,6 +1102,7 @@ impl App {
                 );
             }
             theme::named(&resp, egui::accesskit::Role::Button, "Back");
+            let resp = resp.on_hover_text("Back to the page before (Alt+Left)");
             if resp.clicked() {
                 self.step_history(&ctx, false);
             }
@@ -1223,6 +1224,7 @@ impl App {
             );
             theme::named(&resp, egui::accesskit::Role::Tab, &title);
             theme::named(&xresp, egui::accesskit::Role::Button, "Close tab");
+            let xresp = xresp.on_hover_text("Close tab");
             if xresp.clicked() || resp.middle_clicked() {
                 close = Some(i);
             } else if resp.clicked() {

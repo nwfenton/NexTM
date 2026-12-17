@@ -191,7 +191,8 @@ fn icon_tap(ui: &mut Ui, rect: Rect, id: &str, icon: Icon, color: Color32, name:
     let r = tap(ui, rect, id, name);
     let side = 26.0;
     theme::paint_icon(ui.painter(), icon, Rect::from_center_size(rect.center(), vec2(side, side)), color);
-    r
+    // An icon alone says what it does when it is hovered or held.
+    r.on_hover_text(name)
 }
 
 /// A white card with a Silver edge on Mist.
@@ -854,6 +855,7 @@ fn tab_grid(app: &mut App, ui: &mut Ui) {
             // The close button is on top of the card, so it is asked second.
             let shut = ui.interact(x, ui.scope_id().with(("tab-x", tab.id)), Sense::click());
             theme::named(&shut, egui::accesskit::Role::Button, "Close tab");
+            let shut = shut.on_hover_text("Close tab");
             theme::paint_icon(ui.painter(), Icon::Close, Rect::from_center_size(x.center(), vec2(22.0, 22.0)), ink);
             if shut.clicked() {
                 close = Some(i);

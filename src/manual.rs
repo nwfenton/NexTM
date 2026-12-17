@@ -748,6 +748,30 @@ pub fn index_file(data_dir: &Path, package: &Path) -> PathBuf {
     data_dir.join("index").join(format!("{h:016x}.tmix"))
 }
 
+/// "TERM: meaning" of the term entry with this id, found anywhere below `e`.
+fn term_entry(e: &crate::xml::Elem, id: &str) -> Option<String> {
+    if e.name == "term.def" && e.attr("id") == Some(id) {
+        let term = e.child("term")?.text();
+        let meaning = e.child("def").map(|d| d.text()).unwrap_or_default();
+        let words: Vec<&str> = meaning.split_whitespace().collect();
+        let meaning = words.join(" ");
+        if meaning.is_empty() {
+            return None;
+        }
+        // A long definition is cut at a word, so the pop-up stays small.
+        let mut text = format!("{}: {meaning}", term.trim());
+        if text.chars().count() > 600 {
+            text = text.chars().take(600).collect::<String>();
+            if let Some(at) = text.rfind(' ') {
+                text.truncate(at);
+            }
+            text.push('…');
+        }
+        return Some(text);
+    }
+    e.elements().find_map(|c| term_entry(c, id))
+}
+
 /// Where a click on a drawing goes.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Target {
@@ -773,6 +797,8 @@ pub struct Manual {
     by_path: HashMap<String, u32>,
     /// Lower-cased document id (and, failing that, file name) to document.
     by_id: HashMap<String, u32>,
+    /// What each defined term means, read from its page the first time it is asked for.
+    definitions: std::sync::Mutex<HashMap<(u32, String), Option<String>>>,
 }
 
 impl Manual {
@@ -811,7 +837,26 @@ impl Manual {
             let stem = name.rsplit_once('.').map_or(name, |n| n.0);
             by_id.entry(stem.to_lowercase()).or_insert(i as u32);
         }
-        Ok(Manual { pkg, dataset, index, refs, labels, by_path, by_id })
+        Ok(Manual { pkg, dataset, index, refs, labels, by_path, by_id, definitions: Default::default() })
+    }
+
+    /// The meaning of a defined term or abbreviation: "TERM: what it stands for".
+    /// `id` is the element id of its entry in the page `doc`. Asked for when the
+    /// pointer rests on the term, so the page is read once and the answer kept.
+    pub fn definition(&self, doc: u32, id: &str) -> Option<String> {
+        let key = (doc, id.to_string());
+        if let Some(known) = self.definitions.lock().ok()?.get(&key) {
+            return known.clone();
+        }
+        let path = &self.index.docs.get(doc as usize)?.path;
+        let found = self.pkg.read_path(path).and_then(|bytes| {
+            let xml = doc::parse_entry(&self.pkg, path, &bytes);
+            term_entry(&xml.root, id)
+        });
+        if let Ok(mut known) = self.definitions.lock() {
+            known.insert(key, found.clone());
+        }
+        found
     }
 
     /// The document with this package path.

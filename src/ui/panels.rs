@@ -1226,7 +1226,7 @@ pub fn touch_page_notes(app: &mut App, ui: &mut Ui) -> bool {
     let resp = ui.interact(close, ui.scope_id().with("touch-notes-close"), Sense::click());
     theme::named(&resp, egui::accesskit::Role::Button, "Close the notes");
     theme::paint_icon(ui.painter(), Icon::Close, Rect::from_center_size(close.center(), vec2(20.0, 20.0)), theme::INK);
-    let closed = resp.clicked();
+    let closed = resp.on_hover_text("Close the notes").clicked();
     let list = app.notes_on_page();
     let mut edit = None;
     let body = Rect::from_min_max(pos2(full.min.x + 10.0, full.min.y + 64.0), pos2(full.max.x - 10.0, full.max.y - 70.0));

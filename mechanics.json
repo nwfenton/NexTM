@@ -97,6 +97,12 @@
     {"name": "choice with no applicability of its own", "group": "configuration", "value": "kept as @<group>/<label>", "source": "a vehicle package dataset (Select Vehicle Platform)"},
     {"name": "maintenance chart columns", "group": "pages", "value": "group, component, function, C, F, H, D, tools, remarks", "source": "a large package chart style sheet (macwp)"},
     {"name": "Android file list row height", "group": "android", "value": 46, "unit": "points", "estimated": true},
-    {"name": "words of a same-page reference with no number", "group": "pages", "value": "heading, Item n, step n, task heading, else first 8 words", "estimated": true}
+    {"name": "words of a same-page reference with no number", "group": "pages", "value": "heading, Item n, step n, task heading, else first 8 words", "estimated": true},
+    {"name": "change bar x offset (screen)", "group": "prototype", "value": "9 to 12", "unit": "px left of the block", "estimated": true},
+    {"name": "change bar width (screen)", "group": "prototype", "value": 3, "unit": "px"},
+    {"name": "change bar (print)", "group": "prototype", "value": "2 pt line at margin minus 8 pt"},
+    {"name": "followed link colour", "group": "prototype", "value": "#6A2C91", "estimated": true},
+    {"name": "sticky table header minimum body", "group": "prototype", "value": 24, "unit": "px", "estimated": true},
+    {"name": "term pop-up length limit", "group": "prototype", "value": 600, "unit": "characters", "estimated": true}
   ]
 }
