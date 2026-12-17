@@ -43,6 +43,8 @@ pub const HOVER: Color32 = Color32::from_rgba_premultiplied(1, 5, 13, 24);
 /// The bar beside the current entry.
 pub const CURRENT: Color32 = SIGNAL;
 pub const LINK: Color32 = SERVICE;
+/// A link that has been followed (purple, MIL-STD-40051E A.5.1.8).
+pub const VISITED: Color32 = Color32::from_rgb(0x6A, 0x2C, 0x91);
 pub const BLUE: Color32 = SERVICE;
 pub const WARNING: Color32 = Color32::from_rgb(0xCD, 0x00, 0x00);
 pub const CAUTION: Color32 = Color32::from_rgb(0xEE, 0xC9, 0x00);

@@ -213,6 +213,9 @@ impl App {
         if pictured(ui, page, Icon::Print, "Print", "Ctrl+P").clicked() {
             self.print_page();
         }
+        if pictured(ui, true, Icon::Print, "Print Screen", "").clicked() {
+            self.print_screen(&ctx);
+        }
         if pictured(ui, true, Icon::Print, "Print Options...", "").clicked() {
             self.dialog = Some(Dialog::PrintOptions);
         }

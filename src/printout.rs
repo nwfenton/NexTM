@@ -1265,10 +1265,52 @@ pub fn pdf(
     title: &str,
     print: &PrintOptions,
 ) -> Result<Vec<u8>, String> {
+    render(Some(manual), page, title, print, None)
+}
+
+/// What is on the screen now, as a one-sheet PDF (MIL-STD-40051E "print screen"): the
+/// picture of the window `rgb` (`w` by `h`, three bytes a pixel), set on a landscape sheet
+/// with the page's control marking, the manual's watermark and the same header and footer.
+pub fn screen_pdf(
+    manual: Option<&Manual>,
+    marking: &str,
+    title: &str,
+    rgb: Vec<u8>,
+    w: u32,
+    h: u32,
+    print: &PrintOptions,
+) -> Result<Vec<u8>, String> {
+    if rgb.len() != (w as usize) * (h as usize) * 3 || w == 0 || h == 0 {
+        return Err("the screen could not be read".to_string());
+    }
+    let page = Page { marking: marking.to_string(), ..Default::default() };
+    let print = PrintOptions { landscape: true, ..print.clone() };
+    let raster = Raster { w, h, gray: false, data: pack(&rgb) };
+    render(manual, &page, title, &print, Some(raster))
+}
+
+/// The key the picture of the screen has among a sheet's pictures.
+const SCREEN: usize = usize::MAX;
+
+/// Makes the PDF of a page, or of a picture of the screen when `screen` is given.
+fn render(
+    manual: Option<&Manual>,
+    page: &Page,
+    title: &str,
+    print: &PrintOptions,
+    screen: Option<Raster>,
+) -> Result<Vec<u8>, String> {
     let (wide, high) = paper(print);
     let width = wide - 2.0 * MARGIN;
     let (top, bottom) = (TOP, high - BOTTOM);
-    let drawn = pictures(manual, page);
+    let mut drawn = match manual {
+        Some(m) => pictures(m, page),
+        None => HashMap::new(),
+    };
+    let on_screen = screen.is_some();
+    if let Some(r) = screen {
+        drawn.insert(SCREEN, r);
+    }
     let files = font_files();
     let mut boxes = HashMap::new();
     number_boxes(&page.blocks, &mut boxes);
@@ -1287,6 +1329,10 @@ pub fn pdf(
     if !page.banner.is_empty() {
         let banner = Block::Banner { label: page.banner.clone(), start: true };
         layout.block(&banner, MARGIN, width, false);
+    }
+    if on_screen {
+        let room = layout.room;
+        layout.picture(SCREEN, MARGIN, width, room - 20.0, &[]);
     }
     layout.blocks(&page.blocks, MARGIN, width, false);
     // The last sheet says where the work package ends.
@@ -1317,12 +1363,17 @@ pub fn pdf(
     pdf.document_info(info).title(TextStr(title)).producer(TextStr("NexTM"));
     pdf.ext_graphics(pale).non_stroking_alpha(0.3);
 
-    let heading = format!("{}  —  {title}", manual.dataset.id);
+    let heading = match manual {
+        Some(m) if on_screen => format!("{}  —  Screen print  —  {title}", m.dataset.id),
+        Some(m) => format!("{}  —  {title}", m.dataset.id),
+        None => format!("Screen print  —  {title}"),
+    };
+    let mark = manual.map(|m| m.dataset.watermark.as_str()).unwrap_or("");
     let count = sheets.len();
     let printed = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
     for (n, (sheet, &(page_id, content_id))) in sheets.iter().zip(&sheet_ids).enumerate() {
         let mut content = Content::new();
-        watermark(&mut content, &mut fonts, &manual.dataset.watermark, wide, high);
+        watermark(&mut content, &mut fonts, mark, wide, high);
         let mut ops = Vec::new();
         if !page.marking.is_empty() {
             ops.extend(centred(&mut fonts, &page.marking, true, 12.0, wide / 2.0, 24.0));

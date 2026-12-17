@@ -164,6 +164,10 @@ pub struct Store {
     pub author: String,
     /// Figures drawn inside the text instead of beside it.
     pub figures_inline: bool,
+    /// Links keep the original reader's look: blue, not underlined, with no colour for
+    /// the ones already followed. Off (the usual) gives the MIL-STD-40051E look: blue and
+    /// underlined, purple once followed (A.5.1.8).
+    pub original_links: bool,
     /// Drawing above the text instead of beside it.
     pub figures_stacked: bool,
     /// Drawing on the right (or underneath).

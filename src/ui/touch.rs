@@ -1165,6 +1165,7 @@ fn sheet(app: &mut App, ctx: &egui::Context) {
         parts.then_some("Parts list (spreadsheet)"),
         app.current_manual().is_some().then_some("All files in this package"),
         Some("Print options"),
+        Some("Print screen"),
         Some("Restore initial view"),
     ]
     .into_iter()
@@ -1324,6 +1325,7 @@ fn chip_rows(names: &[&str], room: f32) -> Vec<usize> {
 fn extra(app: &mut App, ctx: &egui::Context, name: &str) {
     match name {
         "Restore initial view" => app.restore_initial_view(ctx),
+        "Print screen" => app.print_screen(ctx),
         "Parts cart" => app.dialog = Some(Dialog::Cart),
         "Parts list (spreadsheet)" => app.export_parts(),
         "All files in this package" => {

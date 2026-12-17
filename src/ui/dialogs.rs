@@ -728,6 +728,12 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 ui.label("Display in-line figures");
                 app.dirty |= ui.checkbox(&mut app.store.figures_inline, "").changed();
                 ui.end_row();
+                ui.label("Links as in the original");
+                app.dirty |= ui
+                    .checkbox(&mut app.store.original_links, "")
+                    .on_hover_text("Blue and not underlined, with no colour for links already followed")
+                    .changed();
+                ui.end_row();
                 ui.label("Interface");
                 let mut desktop = !app.is_touch();
                 ui.horizontal(|ui| {

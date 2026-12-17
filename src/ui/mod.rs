@@ -267,6 +267,8 @@ pub struct App {
     popped: u64,
     /// A PDF of a page being made.
     printing: Option<Receiver<Result<PathBuf, String>>>,
+    /// The picture of the window that "Print Screen" asked for, once it arrives.
+    screen_shot: Arc<Mutex<Option<Arc<egui::ColorImage>>>>,
     /// The last PDF made. Tests look at it instead of starting a PDF reader.
     #[cfg(test)]
     printed: Option<PathBuf>,
@@ -337,6 +339,7 @@ impl App {
             popouts: Vec::new(),
             popped: 0,
             printing: None,
+            screen_shot: Arc::new(Mutex::new(None)),
             #[cfg(test)]
             printed: None,
             #[cfg(test)]
@@ -980,6 +983,45 @@ impl App {
         });
         self.printing = Some(rx);
         self.message("Making the PDF…");
+    }
+
+    /// "Print Screen": asks for a picture of the window as it is. It arrives a frame or two
+    /// later and `poll_screen_shot` turns it into a PDF.
+    pub fn print_screen(&mut self, ctx: &egui::Context) {
+        if self.printing.is_some() {
+            self.message("Still making the PDF…");
+            return;
+        }
+        let slot = self.screen_shot.clone();
+        ctx.request_screenshot(move |image| {
+            if let Ok(mut s) = slot.lock() {
+                *s = Some(image);
+            }
+        });
+        ctx.request_repaint();
+        self.message("Making a PDF of the screen…");
+    }
+
+    /// Makes the PDF of the screen once its picture has arrived.
+    fn poll_screen_shot(&mut self) {
+        let Some(image) = self.screen_shot.lock().ok().and_then(|mut s| s.take()) else { return };
+        let [w, h] = image.resolution();
+        let rgb: Vec<u8> = image.pixels().iter().flat_map(|p| [p.r(), p.g(), p.b()]).collect();
+        let manual = self.current_manual().map(|(_, m)| m);
+        let marking = match &self.tabs[self.active].view {
+            View::Page(p) => p.page.marking.clone(),
+            _ => String::new(),
+        };
+        let title = match self.current_doc() {
+            Some((_, m, d)) => m.heading(d),
+            None => "NexTM".to_string(),
+        };
+        let print = self.store.print.clone();
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(crate::export::screen_pdf(manual.as_deref(), &marking, &title, rgb, w as u32, h as u32, &print));
+        });
+        self.printing = Some(rx);
     }
 
     fn poll_printing(&mut self, ctx: &egui::Context) {
@@ -1686,6 +1728,7 @@ impl App {
                         inline,
                         stacked,
                         swapped,
+                        standard_links: !self.store.original_links,
                     };
                     p.show(ui, &env, jump, &mut actions);
                 }
@@ -2031,6 +2074,7 @@ impl eframe::App for App {
         // Housekeeping at the start of every frame: finish background work (loading, printing),
         // then take any manuals dropped on the window.
         self.poll_loading();
+        self.poll_screen_shot();
         self.poll_printing(&ctx);
         let dropped: Vec<PathBuf> = ctx.input(|i| {
             i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect()

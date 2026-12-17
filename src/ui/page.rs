@@ -129,6 +129,37 @@ pub struct Env<'a> {
     pub stacked: bool,
     /// The drawing is on the right (or underneath).
     pub swapped: bool,
+    /// Links are underlined, and purple once followed (MIL-STD-40051E A.5.1.8).
+    pub standard_links: bool,
+}
+
+thread_local! {
+    /// The links followed so far in this run, by manual and place. Kept for the run only.
+    static FOLLOWED: std::cell::RefCell<HashSet<String>> = std::cell::RefCell::new(HashSet::new());
+}
+
+/// What names a link for the "followed" colour: the manual and where the link goes.
+fn link_key(path: &Path, link: &Link) -> String {
+    format!("{}|{link:?}", path.display())
+}
+
+/// Whether the link with this key has been followed.
+fn followed(key: &str) -> bool {
+    FOLLOWED.with(|f| f.borrow().contains(key))
+}
+
+/// Remembers that the link with this key has been followed.
+fn follow_noted(key: String) {
+    FOLLOWED.with(|f| f.borrow_mut().insert(key));
+}
+
+/// The colour of a link: blue, purple once followed if the standard look is on.
+fn link_colour(env: &Env, key: &str) -> Color32 {
+    if env.standard_links && followed(key) {
+        theme::VISITED
+    } else {
+        theme::LINK
+    }
 }
 
 /// A line being highlighted after a jump to it.
@@ -2876,7 +2907,9 @@ impl PageState {
         let several = self.drawn_on(&p.drawings).len() > 1;
         let text = format!("{}{}", p.item, if several { "+" } else { "" });
         let font = theme::doc_font(SIZE * env.scale);
-        let galley = ui.painter().layout_no_wrap(text.clone(), font, theme::LINK);
+        let key = format!("item|{}|{}", env.path.display(), p.item);
+        let colour = link_colour(env, &key);
+        let galley = ui.painter().layout_no_wrap(text.clone(), font, colour);
         let (row, _) = ui.allocate_exact_size(vec2(width, LINE * env.scale), Sense::hover());
         let x = if center { row.center().x - galley.size().x / 2.0 } else { row.min.x };
         let area = Rect::from_min_size(
@@ -2884,9 +2917,9 @@ impl PageState {
             galley.size(),
         );
         let link = ui.interact(area.expand(3.0), ui.scope_id().with("item"), Sense::click());
-        ui.painter().galley(area.min, galley, theme::LINK);
-        if link.hovered() {
-            ui.painter().hline(area.x_range(), area.max.y - 1.0, Stroke::new(1.0, theme::LINK));
+        ui.painter().galley(area.min, galley, colour);
+        if link.hovered() || env.standard_links {
+            ui.painter().hline(area.x_range(), area.max.y - 1.0, Stroke::new(1.0, colour));
         }
         theme::named(&link, egui::accesskit::Role::Link, &text);
         let mut tip = if several {
@@ -2899,6 +2932,7 @@ impl PageState {
         }
         let link = link.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(tip);
         if link.clicked() {
+            follow_noted(key);
             self.show_item(ui.ctx(), p, area.left_bottom());
         }
     }
@@ -3279,6 +3313,7 @@ impl PageState {
 
     /// Follows a link: shows a figure, goes to a line, opens another page or file, or a web address.
     fn follow(&mut self, env: &Env, link: &Link, new_tab: bool, actions: &mut Vec<Action>) {
+        follow_noted(link_key(env.path, link));
         match link {
             Link::Figure(f) => self.show_figure(*f, 0),
             Link::Anchor(id) => self.go_to_id(id),
@@ -3399,9 +3434,16 @@ impl PageState {
             };
             let format = TextFormat {
                 font_id: font,
-                color: if run.link.is_some() { theme::LINK } else { color },
+                color: match &run.link {
+                    Some(l) => link_colour(env, &link_key(env.path, l)),
+                    None => color,
+                },
                 italics: run.italic,
                 line_height,
+                underline: match &run.link {
+                    Some(l) if env.standard_links => Stroke::new(1.0, link_colour(env, &link_key(env.path, l))),
+                    _ => Stroke::NONE,
+                },
                 ..Default::default()
             };
             // Split the run where highlights start and end.

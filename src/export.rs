@@ -289,6 +289,25 @@ pub fn pdf(
     Ok(made)
 }
 
+/// A printable copy of what is on the screen: the picture `rgb` (`w` by `h`), with the
+/// marking and watermark. Saved where page PDFs go, and carries the package's mark.
+pub fn screen_pdf(
+    manual: Option<&Manual>,
+    marking: &str,
+    title: &str,
+    rgb: Vec<u8>,
+    w: u32,
+    h: u32,
+    print: &PrintOptions,
+) -> Result<PathBuf, String> {
+    let bytes = crate::printout::screen_pdf(manual, marking, title, rgb, w, h, print)?;
+    let made = pdf_file(&bytes, &format!("screen-{title}"))?;
+    if let Some(m) = manual {
+        carry_mark(&m.pkg.file, &made);
+    }
+    Ok(made)
+}
+
 /// Writes the bytes of a printable copy into the handed-over folder, under a name made
 /// from the page title.
 fn pdf_file(bytes: &[u8], title: &str) -> Result<PathBuf, String> {

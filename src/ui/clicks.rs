@@ -1899,3 +1899,74 @@ fn the_touch_sheet_offers_restore_initial_view() {
     assert!(!rig.app.touch.sheet, "the sheet stayed open");
     assert!(rig.app.panel.is_none() && rig.app.touch.drawer.is_none());
 }
+
+/// Makes a one-page manual from `page_xml`, prints that page and returns the first sheet of the PDF
+/// as it is drawn.
+fn printed_sheet(name: &str, page_xml: &str) -> (crate::media::Pdf, Vec<u8>) {
+    let dataset = "<Dataset><Id>PR</Id><Weapsys>Pr</Weapsys><TocFilepath>toc.xml</TocFilepath></Dataset>";
+    let toc = r#"<toc><tocEntry title="PR"><tocEntry title="One" filename="wp/one.xml"/></tocEntry></toc>"#;
+    let files = [("dataset.xml", dataset), ("toc.xml", toc), ("wp/one.xml", page_xml)];
+    let mut rig = Rig::new(name);
+    std::fs::create_dir_all(&rig.dir).unwrap();
+    let file = rig.dir.join("pr.iads");
+    std::fs::write(&file, crate::practice::package(&files).unwrap()).unwrap();
+    let path = rig.app.add_manual(&file).unwrap();
+    let ctx = rig.ctx.clone();
+    rig.app.open_manual(&ctx, &path);
+    rig.settle();
+    rig.app.go(&ctx, Place::Page { manual: path, doc: "wp/one.xml".into() }, Jump::Top);
+    rig.settle();
+    rig.app.print_page();
+    wait_for_pdf(&mut rig)
+}
+
+/// Waits for the PDF the rig's app is making, and reads it back.
+fn wait_for_pdf(rig: &mut Rig) -> (crate::media::Pdf, Vec<u8>) {
+    for _ in 0..600 {
+        if rig.app.printed.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        rig.step(Vec::new());
+    }
+    let file = rig.app.printed.take().expect("no PDF was made");
+    let bytes = std::fs::read(&file).unwrap();
+    let _ = std::fs::remove_file(file);
+    (crate::media::Pdf::open(bytes.clone()).unwrap(), bytes)
+}
+
+/// How many dark pixels stand in the narrow column where change bars are printed.
+fn bar_pixels(pdf: &crate::media::Pdf) -> usize {
+    let sheet = pdf.render(0, 1.0).unwrap();
+    sheet.enumerate_pixels().filter(|(x, _, p)| (33..38).contains(x) && p[0] < 100 && p[3] > 200).count()
+}
+
+#[test]
+fn a_printed_page_carries_change_bars_only_for_the_current_change() {
+    let marked = r#"<descwp chngno="2" wpno="WP9"><title>One</title><para>Plain text here.</para>
+<para inschlvl="2" comment="New value">This sentence was changed.</para><para>More plain text.</para></descwp>"#;
+    let earlier = marked.replace("inschlvl=\"2\"", "inschlvl=\"1\"");
+    let (with, _) = printed_sheet("bars-print", marked);
+    let (without, _) = printed_sheet("bars-print-old", &earlier);
+    let (a, b) = (bar_pixels(&with), bar_pixels(&without));
+    assert!(a >= 8, "no bar was printed ({a} dark pixels in the margin)");
+    assert_eq!(b, 0, "an earlier change got a bar");
+}
+
+#[test]
+fn print_screen_makes_a_one_sheet_pdf_of_the_picture_of_the_window() {
+    let mut rig = at_the_seal_page("print-screen");
+    // The picture a real window would hand over: a grey field with a black block.
+    let (w, h) = (320usize, 200usize);
+    let pixels: Vec<egui::Color32> = (0..w * h)
+        .map(|i| if (i % w) > 100 && (i % w) < 200 && (i / w) > 60 && (i / w) < 140 { egui::Color32::BLACK } else { egui::Color32::LIGHT_GRAY })
+        .collect();
+    *rig.app.screen_shot.lock().unwrap() = Some(std::sync::Arc::new(egui::ColorImage::new([w, h], pixels)));
+    let (pdf, bytes) = wait_for_pdf(&mut rig);
+    assert!(bytes.starts_with(b"%PDF-"));
+    assert_eq!(pdf.pages.len(), 1);
+    // Landscape, with the picture's black block on it.
+    assert!(pdf.pages[0].0 > pdf.pages[0].1, "{:?}", pdf.pages[0]);
+    let sheet = pdf.render(0, 1.0).unwrap();
+    assert!(sheet.pixels().filter(|p| p[0] < 60 && p[3] > 200).count() > 2000, "the picture is not on the sheet");
+}
