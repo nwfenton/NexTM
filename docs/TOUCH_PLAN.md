@@ -74,7 +74,7 @@ section 5, and built (version 1.1.0; later changes are in 1.2 and 1.3).**
 
 * Work from the security fixes, merged first (merge commit 265157c); `touch-ui` branches from there.
 * The public demo dataset (kept outside this repository); tablet and screen tests use it and the practice manual only.
-* **Landscape is forced for now** (`orientation = "landscape"` in the Android metadata). Portrait and phones come later.
+* **Rotation is followed** (`orientation = "fullUser"` in the Android metadata; it was locked to landscape before). The layout adapts to the width; portrait has had only a desktop-size check, not a tablet one yet.
 * **The callout is harmonised with the brand** in Touch: Service Blue, a third solid, with a 2.5-point Service Blue edge (`SPOT_CHOSEN_TOUCH`). Other hotspots keep their colours.
 * **No change to fonts.**
 * **No resizing for the keyboard.** The window keeps its size; Android's keyboard height is read (`android::keyboard_height`) and the find bar and dialogs are lifted above it.

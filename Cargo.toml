@@ -83,6 +83,7 @@ label = "NexTM"
 icon = "@mipmap/ic_launcher"
 
 # The touch interface is laid out for a tablet held sideways. Turning the
-# screen is not followed for now; a portrait layout comes later.
+# screen is followed: "fullUser" turns with the device in every direction,
+# unless the person has locked rotation in Android's own quick settings.
 [package.metadata.android.application.activity]
-orientation = "landscape"
+orientation = "fullUser"

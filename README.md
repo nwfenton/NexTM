@@ -163,7 +163,8 @@ Android package is made with Google's SDK and NDK tools.
 This is version **1.3.1**. Known limits:
 
 * Android has been tested thoroughly on one tablet (Hotwav TAB R9 Pro, held sideways)
-  but not on other devices or phones; portrait comes later. Linux builds, passes its
+  but not on other devices or phones; the screen now turns with the device, and
+  portrait has been checked only at that shape on a computer. Linux builds, passes its
   tests and starts (checked on version 1.1.0), but has had little hands-on use.
 * NexTM does not run automated diagnostics (they need test equipment on the
   vehicle) or open the original reader's author tools.

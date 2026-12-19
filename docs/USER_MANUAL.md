@@ -390,8 +390,10 @@ the next step appears.
 ## 13. Tablets and phones (Android)
 
 NexTM for Android is the same program. It starts in the **Touch** interface,
-described below. The screen is held sideways (landscape); other directions
-come later.
+described below. The screen turns with the device. Sideways (landscape) is the
+layout it was made for; held upright (portrait) the same layout is used on the
+narrower screen, and the picture pane and the text sit side by side. To keep it
+from turning, lock rotation in Android's quick settings.
 
 * **Installing.** Copy `NexTM-android-arm64.apk` to the device and open it, or
   install it from a computer with `adb install -r NexTM-android-arm64.apk`.
