@@ -96,8 +96,37 @@ Blue text is a link. A link may go to:
 * a PDF, picture or other file inside the manual;
 * a web address (it opens in your web browser).
 
-Rest the pointer on a link or picture to see where it is, written like
-`package:///folder/file`.
+Links are underlined, and a link you have followed turns purple. Rest the
+pointer on a link or picture to see where it is, written like
+`package:///folder/file`. Rest it on an abbreviation or other defined term (or
+press and hold on a touch screen) to read what it stands for; a click still
+goes to its glossary entry. **Edit → User Settings → Links as in the original**
+turns the underline and the purple off.
+
+### Change bars
+
+When a manual's current change altered a paragraph, a table or a step, a black
+bar stands in the margin beside it. Rest the pointer on the bar (or press and
+hold) to read the change number and the comment that goes with it. Changes made
+by earlier issues of the manual show no bar. Printed pages carry the same bars,
+with "Change n" at the foot of the sheet.
+
+### Lists of figures and tables
+
+The **Figures and tables** button under the contents buttons (also **View →
+Lists of Figures and Tables**) opens a list of every numbered figure of the
+manual, and a second list of its tables. Choose an entry to go to it.
+
+### Long tables
+
+When you scroll past the top of a long table, its heading rows stay at the top
+of the window until you reach the end of the table.
+
+### Restore Initial View
+
+**View → Restore Initial View** puts the side panels, their widths, the drawing
+pane and the drawing's zoom back as they were at the start. The page you are
+reading and your tabs stay as they are.
 
 ### Figures and drawings
 
@@ -210,6 +239,13 @@ where you print it. The page's control marking (for example CUI) and the
 manual's watermark are on every sheet. A page with very many drawings takes a
 few seconds to make.
 
+Each sheet shows the work package number, the date and time it was printed,
+"Printed copy: destroy after use", and, after the last block, "End of work
+package".
+
+**File → Print Screen** makes a one-sheet PDF of what the window shows, with the
+control marking.
+
 **File → Print Options** sets the paper size (Letter, Legal or Tabloid) and
 whether the page is upright or sideways.
 
@@ -308,6 +344,7 @@ Set the name that goes on your notes under **Edit → User Settings**.
   Very Small to Very Large. Ctrl and + or − change the document size, and
   Ctrl+0 returns to the usual one.
 * **Display in-line figures.**
+* **Links as in the original**: no underline and no purple for followed links.
 * **Interface**: Touch or Desktop (see "Choosing between Touch and Desktop" in
   section 13). The same choice is under **View → Interface**.
 
@@ -456,7 +493,8 @@ a finger wide, and the page has the whole width of the screen.
   **Change current configuration**, **Make a PDF of this page**, and the
   **Active Configuration** link. Under them: **Parts cart** (once something is in
   it), **Parts list (spreadsheet)** on a page that has parts, **All files in this
-  package**, and **Print options**. **Settings** is at the bottom right. Drag the
+  package**, **Print options**, **Print screen** and **Restore initial view**.
+  **Settings** is at the bottom right. Drag the
   sheet down or tap outside it to close it.
 * **Find on page.** The bar sits along the bottom: **Close**, the words, how many
   matches, and up and down arrows. The matches are marked in the text. The
@@ -501,8 +539,15 @@ for example on a touch-screen laptop, and the choice is remembered.
   which file is the problem.
 * The Linux version builds, passes its tests and starts (checked on 1.1.0) but has
   had little hands-on use. Android has been tested thoroughly on one tablet, not on
-  other devices. The Touch interface is laid out for a tablet held sideways; a
-  phone, or a tablet held upright, comes later.
+  other devices. The Touch interface is laid out for a tablet; held upright it
+  stacks the drawing above the text, and a phone has had little testing.
+* It has no deficiency or improvement reporting (including DA Form 2028) and no
+  automated logistics (parts requisitions, fault status reporting, supply
+  links). The parts cart and Excel export work as they always have.
+* NexTM follows the 40051E viewer functionality and display rules for the
+  features listed in the Release Notes, with those exceptions. It is not an
+  authorised or compliant viewer: IADS remains the only authorised Army viewer.
+* Content a manual marks as deleted is not yet hidden or flagged.
 
 ## 15. Licence, name and icon
 

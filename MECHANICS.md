@@ -355,9 +355,9 @@ system's player).
 
 ## Prototype additions (viewer-standard behaviour, not in the original)
 
-Held back from a release until the person has tried them. They follow the
-public MIL-STD-40051E viewer rules; NexTM is not authorised or compliant (see
-docs/GOVERNANCE.md).
+Released in 1.3.2. They follow the public MIL-STD-40051E viewer rules, with two
+exceptions (no deficiency reporting, no automated logistics); NexTM is not
+authorised or compliant (see GOVERNANCE.md, section 1).
 
 - Change bars: a 3 px black bar 9–12 px left of each top-level block whose
   `inschlvl` equals the root's `chngno` (a change inside a nested block marks

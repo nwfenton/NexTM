@@ -74,7 +74,7 @@ section 5, and built (version 1.1.0; later changes are in 1.2 and 1.3).**
 
 * Work from the security fixes, merged first (merge commit 265157c); `touch-ui` branches from there.
 * The public demo dataset (kept outside this repository); tablet and screen tests use it and the practice manual only.
-* **Rotation is followed** (`orientation = "fullUser"` in the Android metadata; it was locked to landscape before). The layout adapts to the width; portrait has had only a desktop-size check, not a tablet one yet.
+* **Rotation is followed** (`orientation = "fullUser"` in the Android metadata; it was locked to landscape before). The layout adapts to the width: held upright, the drawing pane stacks above the text, the notes drawer stays on the right edge and is only as tall as its notes, and a drawing opened in its own window is sized to the picture. The owner reports it works on the tablet.
 * **The callout is harmonised with the brand** in Touch: Service Blue, a third solid, with a 2.5-point Service Blue edge (`SPOT_CHOSEN_TOUCH`). Other hotspots keep their colours.
 * **No change to fonts.**
 * **No resizing for the keyboard.** The window keeps its size; Android's keyboard height is read (`android::keyboard_height`) and the find bar and dialogs are lifted above it.
@@ -89,8 +89,8 @@ section 5, and built (version 1.1.0; later changes are in 1.2 and 1.3).**
    manual only.
 3. **Portrait and phone.** The pictures are landscape tablet only. **Until you give me
    portrait pictures (or tell me how IADS 5 behaves), Touch mode will be built and
-   checked for landscape tablets; in portrait the drawer is 85% of the width and
-   everything else keeps the landscape arrangement.** I will not invent more.
+   checked for landscape tablets.** (Settled in 1.3.2: the screen turns; held
+   upright the drawing sits above the text and the notes drawer stays at the side.)
 4. **Gestures.** The pictures show taps only. **I will add: tap the dimmed page to close
    the drawer, swipe the drawer closed, pinch and drag on drawings, long press for
    menus.** Tell me if IADS 5 has others (swipe between tabs, double-tap) that you want.

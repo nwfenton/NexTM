@@ -11,6 +11,15 @@ NexTM is a reader for technical manuals in `.iads` packages. It aims to be fast,
 to show what the manual's author published, and to work from the keyboard and by
 touch. It does not aim to author or edit manuals.
 
+**Military viewer standard.** MIL-STD-40051E makes IADS the only authorised
+Army viewer for interactive manuals (paragraph 1.7). NexTM must never be
+described as compliant or authorised. The most that may be said is that it
+follows the 40051E viewer functionality and display rules, with these
+exceptions, which any such statement must list: it has no deficiency or
+improvement reporting (including filling in DA Form 2028), and it has no
+automated logistics (parts requisitions, fault status reporting, supply links).
+Its parts cart and Excel export are its own and are not part of the standard.
+
 ## 2. Roles
 
 | Role | Who | What they do |
@@ -91,7 +100,9 @@ This is the most important rule.
   number rises for format corrections and minor bug fixes, the middle one for new
   features and widespread changes to the interface, and the first for new major
   capabilities.
-* The version is set in one place, `Cargo.toml`.
+* The version is set in one place, `Cargo.toml`. (1.3.2 was numbered by the owner
+  as a last-digit step although it carries new features, which this rule would
+  have counted as 1.4.0.)
 * A release is a commit that sets the version and adds its Release Notes entry,
   followed by one GitHub release for each system (`android-v1.3.0`,
   `windows-v1.3.0`, and so on) with its file attached. The first tag is `v1.0.0`.

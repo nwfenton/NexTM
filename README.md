@@ -58,7 +58,13 @@ computer.
 * **Parts cart and spreadsheets.** Collect parts as you read and export them, or
   save a page's parts list as an Excel file.
 * **Print to PDF.** Makes a PDF of the page with its control marking and
-  watermark on every sheet.
+  watermark on every sheet, the work package number, the date printed, and a
+  reminder to destroy the copy after use. **Print Screen** makes a one-sheet PDF
+  of the window.
+* **Viewer-standard touches.** Change bars beside what the manual's current change
+  altered (on screen and in print), table headings that stay in view, followed
+  links that turn purple, a list of figures and of tables, a pop-up meaning for
+  abbreviations, and **Restore Initial View**. See the statement below.
 * **Keyboard control.** Everything can be done without a mouse. Press F1.
 * **Made for touch too.** A Touch interface with large buttons, a drawer, a tab
   page, a pull-out notes tab, a press-and-hold menu that works on the word under
@@ -82,7 +88,7 @@ Releases are on the **[Releases page](https://github.com/nwfenton/NexTM/releases
 | Linux (x86-64) | `NexTM-1.1.0-linux-x86_64.tar.gz`, with its `.sha256` checksum file. The install steps are in the release notes. |
 | Android | `NexTM-android-arm64.apk`. Open it on the device to install (allow installs from the app you open it with; see section 13 of the [User Manual](docs/USER_MANUAL.md)). |
 
-The Windows and Android downloads are the newest version (1.3.1). The Linux
+The Windows and Android downloads are the newest version (1.3.2). The Linux
 package is still 1.1.0; the Linux build of the current code has not been
 repackaged yet.
 
@@ -101,7 +107,7 @@ Building for Linux and Android is in the [development guide](docs/DEVELOPMENT.md
 
 | System | State |
 |---|---|
-| Windows | Built and tested; the current version is 1.3.1. |
+| Windows | Built and tested; the current version is 1.3.2. |
 | Android | Builds and is signed. The owner has tested it thoroughly on a Hotwav TAB R9 Pro tablet, with excellent results. Made for tablets first, phones second; phones are not yet tested. |
 | Linux | Version 1.1.0 download available for x86-64 Linux. Builds, passes all tests and runs. Little hands-on use so far. |
 
@@ -160,11 +166,19 @@ Android package is made with Google's SDK and NDK tools.
 
 ## Status
 
-This is version **1.3.1**. Known limits:
+This is version **1.3.2**. Known limits:
+
+* **Military viewer standard.** NexTM follows the 40051E viewer functionality and
+  display rules for the features listed in the Release Notes, with two exceptions:
+  it has no deficiency or improvement reporting (including DA Form 2028), and no
+  automated logistics (parts requisitions, fault status reporting, supply links).
+  It is not an authorised or compliant viewer; IADS remains the only authorised
+  Army viewer. Content a manual marks as deleted is not yet hidden or flagged.
 
 * Android has been tested thoroughly on one tablet (Hotwav TAB R9 Pro, held sideways)
-  but not on other devices or phones; the screen now turns with the device, and
-  portrait has been checked only at that shape on a computer. Linux builds, passes its
+  but not on other devices or phones; the screen turns with the device (held
+  upright, the drawing sits above the text), which the owner reports works on that
+  tablet. Linux builds, passes its
   tests and starts (checked on version 1.1.0), but has had little hands-on use.
 * NexTM does not run automated diagnostics (they need test equipment on the
   vehicle) or open the original reader's author tools.

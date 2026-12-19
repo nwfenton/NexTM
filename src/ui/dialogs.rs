@@ -898,6 +898,25 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     ui.set_width(ui.available_width());
             for (version, changes) in [
                 (
+                    "1.3.2",
+                    &[
+                        "Change bars: a black bar beside each paragraph, table or step that the manual's current change added or altered. Rest the pointer on it (or press and hold) to read the change number and its comment. Earlier changes show no bar. Printed pages carry the same bars and \"Change n\" at the foot.",
+                        "Printed pages now show the work package number, the date and time of printing, \"Printed copy: destroy after use\", and an \"End of work package\" line after the last block.",
+                        "File → Print Screen makes a one-sheet PDF of what the window shows, with the control marking. On a touch screen it is on the \"...\" sheet.",
+                        "View → Restore Initial View puts the panels, their widths, the drawing pane and its zoom back as they start, and keeps your page and tabs. On a touch screen it is on the \"...\" sheet.",
+                        "Lists of figures and tables: a Figures and tables button in the contents panel (and View → Lists of Figures and Tables) lists every numbered figure or table of the manual. Each entry opens where it is.",
+                        "Abbreviations and defined terms: rest the pointer on one (or press and hold) to read what it stands for. A click still goes to the glossary entry.",
+                        "Long tables keep their header rows at the top of the window while you scroll through them.",
+                        "Links are underlined, and turn purple once you have followed them. Edit → User Settings, Links as in the original, brings back the old look.",
+                        "Controls that are only a picture, such as the close button on a tab, Back and the notes close button, now say what they do when hovered or held.",
+                        "Android: the screen now turns with the device, in every direction, unless rotation is locked in Android's quick settings. It was fixed sideways before.",
+                        "Touch, held upright: the drawing sits above the text instead of beside it. The notes drawer stays at the side.",
+                        "Touch: the notes tab no longer has a bar of its own down the page edge, so the page keeps its whole width. The notes drawer is only as tall as its notes and the Add note button need, and lies over the text.",
+                        "Touch: a drawing opened in its own window is sized to the picture, stays on the screen with room around it, and its edges and corners are wide enough to drag with a finger.",
+                        "NexTM follows the 40051E viewer functionality and display rules for the items above, with two exceptions: it has no deficiency or improvement reporting, and no automated logistics (parts requisitions, fault status reporting, supply links). The parts cart and Excel export work as before. NexTM is not an authorised or compliant viewer; IADS remains the only authorised Army viewer. Content the manual marks as deleted is not hidden or flagged yet.",
+                    ][..],
+                ),
+                (
                     "1.3.1",
                     &[
                         "Help and the User Manual now match the program: the Touch or Desktop switch, Release Notes, where Linux keeps its data, and what has been tried on Android and Linux.",
