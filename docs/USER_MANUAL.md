@@ -537,7 +537,7 @@ for example on a touch-screen laptop, and the choice is remembered.
 * It does not change, repair or re-save your manual files.
 * A few very old or rare drawing formats are not drawn; Properties tells you
   which file is the problem.
-* The Linux version builds, passes its tests and starts (checked on 1.1.0) but has
+* The Linux version builds, passes its tests and starts (checked on 1.3.1) but has
   had little hands-on use. Android has been tested thoroughly on one tablet, not on
   other devices. The Touch interface is laid out for a tablet; held upright it
   stacks the drawing above the text, and a phone has had little testing.

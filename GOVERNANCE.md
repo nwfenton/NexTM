@@ -111,7 +111,7 @@ This is the most important rule.
   committed.
 * A platform is described as supported only once it has been run. Today that is
   Windows and Android (on one tablet); Linux builds, passes its tests and starts
-  (checked on 1.1.0) but has had little hands-on use. Release notes must say so honestly.
+  (checked on 1.3.1) but has had little hands-on use. Release notes must say so honestly.
 
 ## 8. Conduct
 
