@@ -430,11 +430,12 @@ a finger wide, and the page has the whole width of the screen.
   title of the page and its work package number. At the right are the **Search**
   field, which opens the search in the drawer, and the **Tabs** button, which
   shows how many tabs are open.
-* **Notes on the page.** A yellow tab sits at the right edge of the page (at the
-  bottom on a tall screen) and shows how many notes the page has, or **+** when it
-  has none. Tap it, or drag it across the page, to pull out the drawer of this
-  page's notes: tap a note to edit it, **Add note** makes a new one. Tap the
-  dimmed page, press the close button or press Back to put the drawer away. The
+* **Notes on the page.** A yellow tab sits at the right edge of the page, over its
+  margin, and shows how many notes the page has, or **+** when it has none. Tap it,
+  or drag it across the page, to pull out the drawer of this page's notes. The
+  drawer is only as tall as its notes and the **Add note** button need, and lies
+  over the text: tap a note to edit it, **Add note** makes a new one. Tap the
+  page beside it, press the close button or press Back to put the drawer away. The
   notes of the whole manual are still under **Notes** in the main drawer.
 * **Table of contents.** A heading too long for the drawer ends in "…". Drag it
   sideways with a finger to slide the text and read the rest; dragging up or

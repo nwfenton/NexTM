@@ -1208,12 +1208,38 @@ fn notes(app: &mut App, ui: &mut Ui) {
     }
 }
 
+/// How tall the touch notes drawer needs to be, `width` wide, to show every note of the page
+/// and the Add note button: the title row, the note cards and the button row.
+pub fn touch_page_notes_height(app: &App, painter: &egui::Painter, width: f32) -> f32 {
+    let wrap = (width - 20.0 - 26.0).max(60.0);
+    let font = theme::ui_font(16.0);
+    let list = app.notes_on_page();
+    let mut body = 0.0;
+    if list.is_empty() {
+        let hint = painter.layout(
+            "No notes on this page yet. Tap Add note to make one.".into(),
+            font.clone(),
+            theme::INK,
+            wrap,
+        );
+        body += 8.0 + hint.size().y + 8.0;
+    }
+    for &i in &list {
+        let text = painter.layout(app.store.notes[i].text.clone(), font.clone(), theme::INK, wrap);
+        // The card, the author line under it, and the space between cards.
+        body += text.size().y.max(36.0) + 24.0 + 22.0 + 8.0;
+    }
+    64.0 + body + 70.0
+}
+
 /// What the touch layout's notes drawer holds: the page's notes as cards to tap, and an Add
 /// note button. True when its close button was tapped.
 pub fn touch_page_notes(app: &mut App, ui: &mut Ui) -> bool {
     let full = ui.max_rect();
     let paper = Color32::from_rgb(244, 229, 130);
-    ui.painter().rect_filled(full, 0, theme::MIST);
+    // Rounded on the side that faces the page, with a thin edge.
+    let shape = egui::CornerRadius { nw: 14, sw: 14, ne: 0, se: 0 };
+    ui.painter().rect(full, shape, theme::MIST, Stroke::new(1.0, theme::SILVER), egui::StrokeKind::Inside);
     ui.painter().text(
         pos2(full.min.x + 16.0, full.min.y + 28.0),
         Align2::LEFT_CENTER,

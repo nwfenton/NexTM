@@ -333,12 +333,15 @@ pub fn frame(app: &mut App, root: &mut Ui) {
     sheet(app, &ctx);
 }
 
-/// How wide the strip at the page's right edge is, where the notes tab sits.
+/// How wide the notes tab is. It sits over the page's right margin, so the page keeps the
+/// whole width.
 pub const NOTES_EDGE: f32 = 30.0;
 
 /// The page's notes: a yellow tab at the edge of the page with the number of notes, which a
 /// tap or a drag across the page pulls out as a drawer, from the right edge whichever way the
-/// screen is held. Tap the dimmed page, drag the drawer back, or press Back to put it away.
+/// screen is held. The drawer is only as tall as its notes and the Add note button need, and
+/// lies over the reading pane. Tap the page beside it, drag the drawer back, or press Back
+/// to put it away.
 fn notes_tray(app: &mut App, ctx: &egui::Context, screen: Screen) {
     if screen != Screen::Reading || app.touch.drawer.is_some() || app.touch.sheet {
         app.touch.notes_open = false;
@@ -365,18 +368,20 @@ fn notes_tray(app: &mut App, ctx: &egui::Context, screen: Screen) {
         .constrain(false)
         .show(ctx, |ui| {
             ui.set_clip_rect(screen_rect);
-            // The strip the tab stands in, kept clear of the text on a wide screen.
-            let strip = Rect::from_min_max(pos2(area.max.x - NOTES_EDGE, area.min.y), area.max);
-            ui.painter().rect_filled(strip, 0, theme::MIST);
-            ui.painter().line_segment([strip.left_top(), strip.left_bottom()], Stroke::new(1.0, theme::SILVER));
+            // As tall as the notes need, with the tab on its top edge; moved up if it would
+            // run off the bottom of the page.
+            let wanted = panels::touch_page_notes_height(app, ui.painter(), depth);
+            let high = wanted.clamp(150.0, (area.height() - 16.0).max(150.0));
+            let first = area.min.y + (area.height() * 0.3).min(220.0) - 60.0;
+            let top = first.min(area.max.y - high - 8.0).max(area.min.y);
+            let drawer = Rect::from_min_max(pos2(area.max.x - slide, top), pos2(area.max.x, top + high));
             if t > 0.0 {
-                let dim = Color32::from_black_alpha((70.0 * t) as u8);
+                let dim = Color32::from_black_alpha((40.0 * t) as u8);
                 ui.painter().rect_filled(area, 0, dim);
                 let outside = ui.interact(area, Id::unique("touch-notes-dim"), Sense::click());
                 if outside.clicked() {
                     open = false;
                 }
-                let drawer = Rect::from_min_max(pos2(area.max.x - slide, area.min.y), area.max);
                 ui.interact(drawer, Id::unique("touch-notes-body"), Sense::click_and_drag());
                 // While it is still sliding out there is not room to draw the notes in.
                 if slide > 200.0 {
@@ -387,14 +392,14 @@ fn notes_tray(app: &mut App, ctx: &egui::Context, screen: Screen) {
                         }
                     });
                 } else {
-                    ui.painter().rect_filled(drawer, 0, theme::MIST);
+                    ui.painter().rect_filled(drawer, egui::CornerRadius { nw: 14, sw: 14, ne: 0, se: 0 }, theme::MIST);
                 }
             }
             // The tab rides on the drawer's edge.
-            let tab = {
-                let y = area.min.y + (area.height() * 0.3).min(220.0);
-                Rect::from_min_max(pos2(area.max.x - slide - NOTES_EDGE, y - 60.0), pos2(area.max.x - slide, y + 60.0))
-            };
+            let tab = Rect::from_min_max(
+                pos2(area.max.x - slide - NOTES_EDGE, top),
+                pos2(area.max.x - slide, top + 120.0),
+            );
             let hit = tab.expand2(vec2(8.0, 0.0));
             let resp = ui.interact(hit, Id::unique("touch-notes-tab"), Sense::click_and_drag());
             let name = if open {

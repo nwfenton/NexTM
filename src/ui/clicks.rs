@@ -2111,3 +2111,22 @@ fn a_drawing_window_inside_the_app_wraps_the_drawing_and_stays_within_reach() {
         assert!(rig.ctx.global_style().interaction.resize_grab_radius_corner >= 20.0);
     }
 }
+
+#[test]
+fn the_touch_notes_drawer_is_only_as_tall_as_its_notes_need() {
+    let mut rig = touch_seal_page("touch-notes-size");
+    let painter = rig.ctx.layer_painter(egui::LayerId::background());
+    let empty = super::panels::touch_page_notes_height(&rig.app, &painter, 360.0);
+    // The title, the Add note button and a line saying there are no notes: far less than the page.
+    assert!(empty < 260.0, "{empty}");
+    rig.click("Show the notes of this page (0 notes)");
+    rig.click("Add note");
+    rig.type_into(Role::MultilineTextInput, "Check the groove and the seal edge before it goes back in the pump");
+    rig.click("Save");
+    let painter = rig.ctx.layer_painter(egui::LayerId::background());
+    let one = super::panels::touch_page_notes_height(&rig.app, &painter, 360.0);
+    assert!(one > empty - 40.0 && one < 420.0, "{one} against {empty}");
+    // The page keeps its whole width: no strip is set aside for the tab.
+    let area = rig.app.touch.page_area;
+    assert!(page(&rig).touch_text_area(area).max.x >= area.max.x - 1.0);
+}
