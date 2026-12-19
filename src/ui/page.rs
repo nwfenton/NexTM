@@ -1398,11 +1398,19 @@ impl PageState {
         to_top: bool,
         actions: &mut Vec<Action>,
     ) {
-        let half = (area.width() / 2.0).floor();
+        // Held upright the drawing goes above the text; held sideways, beside it.
+        let upright = area.height() > area.width();
+        let half = if upright { (area.height() / 2.0).floor() } else { (area.width() / 2.0).floor() };
         // Tapping the title bar changes `self.full` for the next frame, not this one.
         let full = self.full;
         let (figure, text) = if full {
             (area, Rect::NOTHING)
+        } else if upright {
+            let edge = pos2(area.max.x, area.min.y + half);
+            (
+                Rect::from_min_max(area.min, edge - vec2(0.0, 1.0)),
+                Rect::from_min_max(pos2(area.min.x, area.min.y + half + 1.0), area.max),
+            )
         } else {
             let edge = pos2(area.min.x + half, area.max.y);
             (
@@ -1420,10 +1428,11 @@ impl PageState {
             }
         });
         if !full {
-            let line = Rect::from_min_max(
-                pos2(figure.max.x, area.min.y),
-                pos2(text.min.x, area.max.y),
-            );
+            let line = if upright {
+                Rect::from_min_max(pos2(area.min.x, figure.max.y), pos2(area.max.x, text.min.y))
+            } else {
+                Rect::from_min_max(pos2(figure.max.x, area.min.y), pos2(text.min.x, area.max.y))
+            };
             ui.painter().rect_filled(line, 0, theme::SILVER);
             self.text(ui, env, text, to_top, actions);
         }
@@ -1655,15 +1664,20 @@ impl PageState {
         }
     }
 
-    /// The x from which the text is on screen in the touch layout: the right
-    /// half beside a drawing, nothing under a full-screen one, all otherwise.
-    pub fn touch_text_from(&self, area: Rect) -> f32 {
+    /// Where the text is on screen in the touch layout: the right half beside a
+    /// drawing (the lower half when the screen is upright), nothing under a
+    /// full-screen one, all of it otherwise.
+    pub fn touch_text_area(&self, area: Rect) -> Rect {
         if self.full {
-            f32::INFINITY
+            Rect::NOTHING
         } else if self.file.is_some() || (self.has_graphics() && self.reached) {
-            area.center().x
+            if area.height() > area.width() {
+                Rect::from_min_max(pos2(area.min.x, area.center().y), area.max)
+            } else {
+                Rect::from_min_max(pos2(area.center().x, area.min.y), area.max)
+            }
         } else {
-            area.min.x
+            area
         }
     }
 

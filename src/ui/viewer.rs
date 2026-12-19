@@ -290,6 +290,17 @@ pub struct Viewer {
     pub placed: Vec<(Rect, Option<Hit>)>,
 }
 
+impl Viewer {
+    /// The size the drawing has as it is turned now, and whether it is a vector
+    /// drawing (one that can be set at any size), once it has been read.
+    pub fn natural_size(&self) -> Option<(Vec2, bool)> {
+        let picture = self.picture.as_ref()?;
+        let (w, h) = picture.size();
+        let (w, h) = if self.turns % 2 == 1 { (h, w) } else { (w, h) };
+        Some((vec2(w, h), picture.is_vector()))
+    }
+}
+
 impl Default for Viewer {
     /// A viewer with nothing loaded.
     fn default() -> Self {
@@ -803,6 +814,22 @@ pub fn sheet_control(
     before != *sheet
 }
 
+/// The size for a drawing's window, in the room there is, so that the window's
+/// edge is close around the picture: its own size scaled to fit, with the room
+/// the title bar and the tool bar take.
+fn fit_window(natural: (Vec2, bool), room: Rect) -> Vec2 {
+    let (size, vector) = natural;
+    // What the window adds around the picture: its frame and title, our tool bar and margin.
+    let (extra_w, extra_h) = (12.0 + 16.0, 32.0 + 40.0 + 16.0);
+    let most = (room.size() - vec2(extra_w, extra_h)).max(vec2(60.0, 60.0));
+    let mut scale = (most.x / size.x.max(1.0)).min(most.y / size.y.max(1.0));
+    if !vector {
+        scale = scale.min(1.5);
+    }
+    let want = size * scale + vec2(extra_w - 12.0, extra_h - 32.0);
+    want.max(vec2(440.0, 260.0)).min(room.size())
+}
+
 /// A drawing taken out of the page into a window of its own.
 pub struct Popout {
     number: u64,
@@ -816,7 +843,23 @@ pub struct Popout {
     viewer: Viewer,
 }
 
+/// Room kept free around a drawing's window where it is drawn inside the app's own,
+/// so that its edges and corners can be reached with a finger.
+const POPOUT_EDGE: f32 = 20.0;
+
+/// Whether a drawing's window is drawn inside the app's own window (Android has no
+/// second window to open) rather than as a window of the system.
+fn popouts_are_inside(ctx: &egui::Context) -> bool {
+    cfg!(any(target_os = "android", test)) || ctx.embed_viewports()
+}
+
 impl Popout {
+    /// The id of the window the drawing is shown in, inside the app, once it is sized to the drawing.
+    #[cfg(test)]
+    pub fn window_id(&self) -> egui::Id {
+        egui::Id::unique(("figure-window", self.number, 1u8))
+    }
+
     /// Opens a window for a picture, remembering the page it came from so sheets can be turned.
     pub fn new(
         number: u64,
@@ -848,7 +891,15 @@ impl Popout {
             .with_min_inner_size([460.0, 260.0]);
         let mut open = true;
         let mut hit = None;
-        ctx.show_viewport_immediate(id, builder, |ui, class| {
+        let inside = popouts_are_inside(ctx);
+        // Inside the app the window is sized to the drawing, once it is known.
+        let fit = if inside {
+            self.viewer.show_entry(ctx, manual, Some(self.entry));
+            self.viewer.natural_size().map(|n| fit_window(n, ctx.content_rect().shrink(POPOUT_EDGE)))
+        } else {
+            None
+        };
+        let mut body = |ui: &mut egui::Ui, class: egui::ViewportClass| {
             if ui.input(|i| i.viewport().close_requested()) {
                 open = false;
             }
@@ -886,7 +937,8 @@ impl Popout {
             }
             if embedded {
                 // Phones have no second window: this one sits over the page.
-                ui.set_min_size(vec2(520.0, 400.0));
+                // The window follows what its contents take up, so they take all there is.
+                ui.set_min_size(ui.max_rect().size().max(vec2(440.0, 260.0)));
             }
             let full = ui.max_rect();
             let bar = Rect::from_min_size(full.min, vec2(full.width(), 40.0));
@@ -927,7 +979,32 @@ impl Popout {
             self.viewer.chosen = self.chosen.clone();
             let callouts = self.from.as_ref().map_or(&[][..], |f| &f.callouts);
             hit = self.viewer.ui(ui, Rect::from_min_max(bar.left_bottom(), full.max), callouts);
-        });
+        };
+        if inside {
+            let room = ctx.content_rect().shrink(POPOUT_EDGE);
+            // The edges and corners that resize it are wide enough for a finger.
+            if ctx.global_style().interaction.resize_grab_radius_corner < 20.0 {
+                ctx.all_styles_mut(|s| {
+                    s.interaction.resize_grab_radius_corner = 24.0;
+                    s.interaction.resize_grab_radius_side = 14.0;
+                });
+            }
+            // The window is made again, at the drawing's size, when the drawing is known.
+            let stage = u8::from(fit.is_some());
+            let size = fit.unwrap_or(vec2(460.0, 320.0).min(room.size()));
+            egui::Window::new(format!("{} - NexTM", self.title))
+                .id(egui::Id::unique(("figure-window", self.number, stage)))
+                .collapsible(false)
+                .resizable(true)
+                .constrain_to(room)
+                .min_size(vec2(440.0, 260.0).min(room.size()))
+                .max_size(room.size())
+                .default_size(size)
+                .default_pos(room.center() - size / 2.0)
+                .show(ctx, |ui| body(ui, egui::ViewportClass::EmbeddedWindow));
+        } else {
+            ctx.show_viewport_immediate(id, builder, body);
+        }
         match hit {
             // Another drawing takes this window; anything else goes to the
             // main one.

@@ -19,6 +19,8 @@ struct Rig {
     dir: PathBuf,
     /// The words drawn in the last frame (what is on screen, not what is named for screen readers).
     painted: String,
+    /// The size of the window the frames are drawn in.
+    size: egui::Vec2,
 }
 
 #[derive(Debug)]
@@ -54,7 +56,7 @@ impl Rig {
         let frame = eframe::Frame::_new_kittest();
         let cursor = egui::CursorIcon::Default;
         let dropping = Vec::new();
-        let mut rig = Rig { ctx, app, frame, time: 0.0, seen: Vec::new(), cursor, dropping, dir, painted: String::new() };
+        let mut rig = Rig { ctx, app, frame, time: 0.0, seen: Vec::new(), cursor, dropping, dir, painted: String::new(), size: vec2(1860.0, 1050.0) };
         rig.settle();
         rig
     }
@@ -62,7 +64,7 @@ impl Rig {
     fn step(&mut self, events: Vec<Event>) {
         self.time += 0.05;
         let input = egui::RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1860.0, 1050.0))),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
             time: Some(self.time),
             events,
             dropped_files: std::mem::take(&mut self.dropping),
@@ -2052,4 +2054,60 @@ fn every_button_of_the_touch_window_has_a_name_and_so_a_tip() {
     rig.click("More");
     let bad = buttons_without_a_name(&rig);
     assert!(bad.is_empty(), "the sheet has unnamed buttons at {bad:?}:\n{}", rig.names());
+}
+
+#[test]
+fn held_upright_the_touch_drawing_sits_above_the_text_and_the_notes_stay_at_the_side() {
+    let mut rig = touch_seal_page("touch-upright");
+    rig.size = vec2(800.0, 1280.0);
+    rig.settle();
+    open_the_drawing(&mut rig);
+    let area = rig.app.touch.page_area;
+    assert!(area.height() > area.width(), "{area:?}");
+    let text = page(&rig).touch_text_area(area);
+    assert_eq!((text.min.x, text.max.x), (area.min.x, area.max.x), "the text is not full width: {text:?}");
+    assert!(text.min.y > area.center().y - 2.0 && text.min.y < area.center().y + 2.0, "{text:?} in {area:?}");
+    // Turned sideways the two sit beside each other again.
+    rig.size = vec2(1280.0, 800.0);
+    rig.settle();
+    let area = rig.app.touch.page_area;
+    let text = page(&rig).touch_text_area(area);
+    assert_eq!((text.min.y, text.max.y), (area.min.y, area.max.y), "{text:?} in {area:?}");
+    assert!(text.min.x > area.center().x - 2.0, "{text:?}");
+    // The notes come in from the right edge in both.
+    rig.size = vec2(800.0, 1280.0);
+    rig.settle();
+    rig.click("Show the notes of this page (0 notes)");
+    assert!(rig.app.touch.notes_open);
+    let close = rig.find("Close the notes").expect("the notes drawer is not open");
+    assert!(close.x > 400.0, "the drawer is not at the right: {close:?}");
+}
+
+#[test]
+fn a_drawing_window_inside_the_app_wraps_the_drawing_and_stays_within_reach() {
+    for size in [vec2(1280.0, 800.0), vec2(800.0, 1280.0)] {
+        let mut rig = touch_seal_page("touch-popout");
+        rig.size = size;
+        rig.settle();
+        let (path, manual) = rig.app.current_manual().unwrap();
+        let entry = manual.pkg.find("wp/pump.svg").unwrap();
+        let ctx = rig.ctx.clone();
+        rig.app.apply(&ctx, Action::PopOut { manual: path, entry, title: "Figure 1. Hand Pump".into(), from: None });
+        // The picture is read in the background.
+        for _ in 0..60 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            rig.step(Vec::new());
+        }
+        assert_eq!(rig.app.popouts.len(), 1, "{size:?}");
+        let id = rig.app.popouts[0].window_id();
+        let window = rig.ctx.memory(|m| m.area_rect(id)).expect("the window was not sized to the drawing");
+        let screen = Rect::from_min_size(Pos2::ZERO, size);
+        // All of it, and so every edge and corner, is on the screen with room to spare.
+        assert!(screen.shrink(10.0).contains_rect(window), "{window:?} in {screen:?}");
+        // The drawing is 600 x 360; the window is close around it, not a fixed size.
+        let aspect = (window.width() - 28.0) / (window.height() - 88.0);
+        assert!((aspect - 600.0 / 360.0).abs() < 0.12, "{window:?} is not the shape of the drawing ({aspect})");
+        // The corner that resizes it can be grabbed with a finger.
+        assert!(rig.ctx.global_style().interaction.resize_grab_radius_corner >= 20.0);
+    }
 }

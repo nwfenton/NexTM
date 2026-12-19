@@ -1687,12 +1687,11 @@ impl App {
         };
 
         let mut actions = Vec::new();
-        // The touch layout has its own tab and drawer for a page's notes; on a wide screen a
-        // strip at the edge keeps the tab off the text.
+        // The touch layout has its own tab and drawer for a page's notes; a strip at the right
+        // edge, however the screen is held, keeps the tab off the text and the drawing's buttons.
         let notes = if touch { 0 } else { self.notes_on_page().len() };
         let note_width = if touch {
-            let wide = body.width() >= body.height();
-            if wide && matches!(self.tab().view, View::Page(_)) { touch::NOTES_EDGE } else { 0.0 }
+            if matches!(self.tab().view, View::Page(_)) { touch::NOTES_EDGE } else { 0.0 }
         } else if notes == 0 {
             0.0
         } else if self.store.notes_tray_closed {
